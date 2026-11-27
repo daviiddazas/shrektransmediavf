@@ -1,0 +1,650 @@
+# PROMPT DE ACTUALIZACIÓN PEDAGÓGICA, NARRATIVA Y FUNCIONAL
+## Proyecto: SHREK: UN REINO SIN ETIQUETAS
+### Actualización de las estaciones 1, 2, 3, 4 y 5 del mundo 3
+
+Actúa como especialista en desarrollo de aplicaciones educativas, diseño de experiencias interactivas, narrativa transmedia, gamificación, arquitectura de software, diseño UX/UI e integración de herramientas digitales.
+
+Necesito que realices una actualización sobre la aplicación existente **SHREK: UN REINO SIN ETIQUETAS**, desarrollada en Google AI Studio Build.
+
+El objetivo es perfeccionar los contenidos pedagógicos de las cinco estaciones del mundo 3 y transformar la estación 4 en una experiencia de creación publicitaria más clara, participativa y orientada a la producción de los estudiantes. También se debe incorporar un espacio de visualización colectiva en Padlet en la estación 5.
+
+**INSTRUCCIÓN PRINCIPAL:** Trabaja directamente sobre el código existente. No reconstruyas la aplicación desde cero. Conserva el videojuego, el libro interactivo, los escenarios, las animaciones, los personajes, el movimiento de Shrek, las transiciones, las interacciones y todas las funcionalidades que no se solicite modificar expresamente.
+
+No alteres el sistema de voces ni sus configuraciones actuales. Las voces deben permanecer exactamente como están funcionando en este momento.
+
+---
+
+# 1. ESTACIÓN 1: ACTUALIZACIÓN DE LA FICHA INTRODUCTORIA
+
+Cuando Shrek llegue a la estación 1 y finalice la conversación automática correspondiente, debe abrirse la ficha informativa de la estación.
+
+Conserva la imagen que actualmente tiene asignada esta estación.
+
+Reemplaza el texto actual por el siguiente contenido, respetando su redacción:
+
+**TEXTO DEFINITIVO DE LA ESTACIÓN 1**
+
+Había una vez un reino de tinta y pantallas donde los jóvenes aprendices de décimo y undécimo fueron convocados a cruzar el universo de Shrek, un espejo encantado que parodia y reinventa los cuentos tradicionales.
+
+Dividida en cuatro comarcas —arquetipos, intertextualidad, estereotipos y finales posibles—, esta travesía transmedia desplegó distintos lenguajes y medios. En el Mundo de los Estereotipos, los viajeros cuestionaron los moldes heredados de belleza, clase y alteridad, convirtiéndose en creadores de una campaña para despertar al reino. Así, misión tras misión, descubrieron que la verdadera magia consiste en reflexionar sobre la convivencia y reescribir sus propias historias.
+
+### Requisitos de presentación
+
+- Mantener el diseño visual de la ficha.
+- Conservar la imagen existente.
+- Presentar el texto con buena legibilidad.
+- Organizar los párrafos con una jerarquía visual clara.
+- Evitar que el contenido quede cortado o desbordado.
+- Adaptar la ficha a computadores, tabletas y móviles.
+- Mantener el comportamiento de apertura posterior al diálogo automático.
+
+---
+
+# 2. ESTACIÓN 2: ACTUALIZACIÓN DE LA FICHA SOBRE LA TRAVESÍA TRANSMEDIA
+
+Conserva la imagen actualmente asignada a la estación 2.
+
+Reemplaza el texto de la ficha por el siguiente contenido:
+
+**TEXTO DEFINITIVO DE LA ESTACIÓN 2**
+
+En las tierras de *Muy Muy Lejano* ha comenzado una gesta para demostrar que los viejos cuentos pueden contarse distinto. Durante siglos, sus pergaminos dictaron leyes rígidas sobre héroes, princesas y villanos, hasta que la llegada de *Shrek* rompió el hechizo entre apariencia, privilegio y final feliz.
+
+Convocados como viajeros y narradores, los estudiantes recorren cuatro comarcas —*Arquetipos, Parodia e Intertextualidad, Estereotipos* y *Finales Posibles*— guiados por una pregunta: *¿quién decide cómo debe ser una historia?* En el *Mundo de los Estereotipos*, examinan la belleza, el poder y la alteridad (Maia, 2019; Pimentel y Velázquez, 2009) para crear nuevas crónicas que reescriban el reino.
+
+### Requisitos de presentación
+
+- Mantener el contenido textual proporcionado.
+- Conservar las referencias bibliográficas.
+- Respetar las palabras destacadas en cursiva.
+- Mantener la imagen de la estación.
+- Presentar una ficha visualmente atractiva y legible.
+- No agregar explicaciones que cambien el sentido del texto.
+
+---
+
+# 3. ESTACIÓN 3: ACTUALIZACIÓN DE LA FICHA SOBRE LOS ESTEREOTIPOS
+
+Conserva la imagen actualmente asignada a la estación 3.
+
+Reemplaza el texto actual por el siguiente:
+
+**TEXTO DEFINITIVO DE LA ESTACIÓN 3**
+
+En los dominios del *Mundo de los Estereotipos*, la misión de los aprendices consiste en desentrañar uno de los encantamientos más antiguos del reino: aquellas etiquetas invisibles que la sociedad y la cultura tejen sobre las personas, atribuyéndoles rasgos fijos que dictan cómo deben ser vistas, valoradas y aceptadas.
+
+Al observar con lupa los senderos, palacios y pantanos de la saga de *Shrek*, los viajeros aprenden a reconocer los rostros ocultos de estos hechizos —la *belleza* impuesta, la *clase social* que divide y la *racialización* que margina—, descubriendo cómo tales relatos alimentan la exclusión y la desigualdad dentro del reino. Pero el propósito final de la travesía no es solo contemplar el conjuro, sino romperlo: al cuestionar estas miradas heredadas, los estudiantes forjan nuevos relatos y discursos capaces de transformar la historia, sembrar el respeto, defender la equidad y celebrar la riqueza de lo diverso.
+
+### Requisitos de presentación
+
+- Mantener la imagen existente.
+- Conservar el texto y sus conceptos centrales.
+- Respetar las palabras destacadas en cursiva.
+- Mantener una presentación ordenada y de fácil lectura.
+- No modificar el contenido pedagógico proporcionado.
+
+---
+
+# 4. ESTACIÓN 4: REDISEÑO COMPLETO DE LAS ACTIVIDADES DE CREACIÓN TRANSMEDIA
+
+Esta es la modificación más importante de la actualización.
+
+La estación 4 contiene dos actividades que deben mantenerse:
+
+1. Cuña radial.
+2. Pieza publicitaria tipo banner.
+
+Quiero que ambas actividades se integren mejor en la narrativa del reino y que los estudiantes comprendan claramente qué deben producir, qué elementos deben incluir y dónde deben compartir sus resultados.
+
+## 4.1. Llegada a la estación y apertura de la ficha introductoria
+
+Cuando Shrek llegue a la estación 4:
+
+1. Debe activarse la conversación automática que ya existe.
+2. Al finalizar la conversación, debe abrirse la ficha informativa.
+3. La ficha debe conservar la imagen que actualmente tiene asignada la estación 4.
+4. Debajo de la imagen debe aparecer el siguiente texto introductorio.
+
+**TEXTO DEFINITIVO DE LA ESTACIÓN 4**
+
+El reino de Muy Muy Lejano se ha visto afectado por los imaginarios de estereotipos que se han creado desde los cuentos tradicionales. El puesto de chimichangas del Ogro Cocinillas ha bajado sus ventas; las clases de los jueves de Shrek tiene pocos estudiantes; y ya no hay visitas al Castillo de Duloc.
+
+Por ello, los reyes contrataron a la banda de Monsieur Robin Hood y al espejo mágico para crear una cuña radial y una pieza publicitaria tipo banner, respectivamente, con el fin de cambiar los imaginarios de racialización y alteridad, clase y género que los visitantes tienen sobre los personajes que habitan en el reino. No obstante, sus propuestas no lograron los resultados esperados.
+
+Debido a que las primeras propuestas no funcionaron, los reyes han decidido realizar una nueva convocatoria y necesitan la ayuda de los estudiantes.
+
+## 4.2. Presentación de las dos actividades
+
+Debajo del texto introductorio deben aparecer dos botones o tarjetas visuales claramente diferenciados.
+
+<ACTIVIDAD 1>
+
+**CREA UNA CUÑA RADIAL**
+
+Descripción sugerida:
+
+¡El reino necesita una nueva voz! Diseña una cuña radial que invite a los visitantes a conocer Muy Muy Lejano y que cuestione los estereotipos que afectan a sus habitantes.
+
+Botón: **COMENZAR CUÑA RADIAL**
+
+<ACTIVIDAD 2>
+
+**DISEÑA UNA PIEZA PUBLICITARIA TIPO BANNER**
+
+Descripción sugerida:
+
+¡Es hora de cambiar la imagen del reino! Diseña una pieza publicitaria tipo banner que promocione Muy Muy Lejano y transforme las ideas preconcebidas sobre sus personajes.
+
+Botón: **COMENZAR PIEZA PUBLICITARIA**
+
+Cada botón debe abrir su actividad correspondiente en una ficha, pantalla o ventana independiente, sin mezclar los dos procesos.
+
+No crear una tercera actividad.
+
+---
+
+## 4.3. ACTIVIDAD 1: CREACIÓN DE LA CUÑA RADIAL
+
+Cuando el estudiante seleccione «COMENZAR CUÑA RADIAL», debe abrirse una nueva ficha con las instrucciones de la actividad.
+
+**INSTRUCCIONES PARA LOS ESTUDIANTES**
+
+Teniendo en cuenta esta situación, los reyes han decidido hacer otra convocatoria y han contratado a su grupo para hacer una cuña radial promocionando el Reino de Muy Muy Lejano de acuerdo con los siguientes elementos:
+
+- Seleccionen el estereotipo que buscan cambiar a través de la cuña radial.
+- Seleccionen el o los personajes que serán parte de la cuña.
+- La cuña debe tener una duración de 25 a 30 segundos y entre 30 y 70 palabras.
+- Elaboren un guion de apoyo, seleccionen música de fondo, realicen el montaje y compartan el enlace del audio en el Padlet de la presentación.
+
+### A. Herramientas para la creación
+
+La aplicación debe acompañar al estudiante durante el proceso de creación.
+
+Incluir los siguientes campos:
+
+**1. Selección del estereotipo**
+
+Permitir seleccionar uno de los siguientes temas:
+
+- Belleza.
+- Racialización y alteridad.
+- Clase social.
+- Género.
+
+La selección debe ser visual y estar acompañada de una breve descripción orientadora.
+
+**2. Selección de personajes**
+
+Permitir seleccionar uno o varios personajes disponibles en la aplicación.
+
+Conservar los personajes existentes y sus imágenes.
+
+**3. Título de la cuña**
+
+Permitir escribir un título propio.
+
+También se pueden ofrecer sugerencias de títulos generadas por Gemini, pero el estudiante debe poder modificarlas o crear uno nuevo.
+
+**4. Idea y postura del grupo**
+
+Incluir un campo de texto amplio donde los estudiantes puedan escribir:
+
+- Qué estereotipo quieren cuestionar.
+- Qué mensaje desean transmitir.
+- Qué idea tienen para promocionar el reino.
+- Qué quieren que piense o sienta quien escuche la cuña.
+
+Este aporte debe ser utilizado realmente por Gemini para construir el guion.
+
+**5. Generación del guion**
+
+Gemini debe elaborar un guion original que tenga en cuenta:
+
+- La postura del grupo.
+- El estereotipo seleccionado.
+- Los personajes elegidos.
+- El título propuesto.
+- La idea escrita por los estudiantes.
+
+El resultado debe cumplir obligatoriamente estas condiciones:
+
+- Entre 30 y 70 palabras.
+- Duración estimada de 25 a 30 segundos.
+- Lenguaje claro, creativo y persuasivo.
+- Promoción del Reino de Muy Muy Lejano.
+- Cuestionamiento del estereotipo seleccionado.
+- Participación coherente de los personajes.
+- Mensaje final que invite a reflexionar.
+
+No generar guiones excesivamente largos.
+
+### B. Guion de apoyo y montaje
+
+Después de generar la cuña, mostrar un guion organizado que incluya:
+
+- Personaje o narrador que interviene.
+- Texto que debe pronunciar.
+- Música de fondo sugerida.
+- Efectos sonoros sugeridos.
+- Indicaciones para el montaje.
+
+La música y los efectos deben complementar el mensaje y no dificultar la comprensión.
+
+Si existe un servicio real de generación de audio, permitir escuchar una versión de la cuña. Si no existe, presentar el guion listo para grabar, sin simular que se ha generado un audio.
+
+### C. Resultado y descarga
+
+Mostrar el producto final en una ficha clara.
+
+Permitir:
+
+- Revisar el guion.
+- Volver a generar una propuesta.
+- Modificar el título.
+- Cambiar personajes o estereotipo.
+- Copiar el texto.
+- Descargar el guion en TXT o PDF, cuando sea posible.
+
+Incluir un campo para identificar el grupo y utilizar ese nombre en el archivo descargado.
+
+Ejemplo:
+
+`Grupo1_Guion_Cuna_Radial.pdf`
+
+### D. Compartir en Padlet
+
+Incluir un botón visible:
+
+**COMPARTIR EN PADLET**
+
+Este botón debe abrir el siguiente enlace:
+
+https://padlet.com/chiquiidanii/cuna-radial-pieza-publicitaria-s025uc4xn8d6b0l3wxih
+
+El estudiante debe poder descargar el guion generado y utilizarlo para realizar el montaje de audio. Después podrá compartir el enlace de su audio en el Padlet.
+
+Si la plataforma no permite cargar directamente archivos mediante una integración autorizada, abrir Padlet para que el estudiante realice la publicación manualmente.
+
+No afirmar que el producto fue publicado automáticamente si no se realizó realmente la operación.
+
+---
+
+## 4.4. ACTIVIDAD 2: CREACIÓN DE UNA PIEZA PUBLICITARIA TIPO BANNER
+
+Cuando el estudiante seleccione «COMENZAR PIEZA PUBLICITARIA», debe abrirse una ficha independiente con las siguientes instrucciones.
+
+**INSTRUCCIONES PARA LOS ESTUDIANTES**
+
+Teniendo en cuenta esta situación, los reyes han decidido hacer otra convocatoria y han contratado a su grupo para hacer una pieza publicitaria tipo banner para promocionar el Reino de Muy Muy Lejano, de acuerdo con los siguientes elementos:
+
+- Seleccionen el estereotipo que buscan cambiar a través de la pieza publicitaria.
+- Seleccionen el o los personajes que serán parte de la pieza.
+- La pieza debe contar con imágenes y textos de apoyo.
+
+Elaboren un borrador, revisen las imágenes de fondo, realicen el montaje y compartan la pieza en el Padlet de la presentación.
+
+### A. Herramientas de creación del banner
+
+La aplicación debe ofrecer un entorno de diseño interactivo y sencillo.
+
+Incluir:
+
+**1. Selección del estereotipo**
+
+Permitir seleccionar:
+
+- Belleza.
+- Racialización y alteridad.
+- Clase social.
+- Género.
+
+**2. Selección de personajes**
+
+Permitir elegir uno o varios personajes existentes en la aplicación.
+
+**3. Título personalizado**
+
+Incluir un campo para que el grupo escriba su propio título.
+
+Ofrecer sugerencias de títulos generadas por Gemini, sin impedir que los estudiantes escriban uno diferente.
+
+**4. Idea y postura del grupo**
+
+Incluir un campo amplio para escribir:
+
+- Qué estereotipo buscan cuestionar.
+- Qué mensaje quieren comunicar.
+- Qué desean mostrar sobre el Reino de Muy Muy Lejano.
+- Qué reflexión quieren provocar en los visitantes.
+
+La IA debe utilizar estas ideas como base del diseño y del mensaje publicitario.
+
+**5. Personalización gráfica**
+
+Permitir que los estudiantes intervengan en el diseño:
+
+- Seleccionar colores.
+- Elegir una paleta cromática.
+- Seleccionar imágenes de fondo.
+- Organizar los personajes.
+- Modificar el título.
+- Elegir un eslogan.
+- Ajustar la distribución de textos.
+- Incorporar elementos gráficos de apoyo.
+
+La aplicación debe ayudar al estudiante a diseñar, no decidir absolutamente todo por él.
+
+### B. Generación del banner
+
+Gemini debe generar una propuesta publicitaria que integre:
+
+- Título.
+- Eslogan.
+- Mensaje principal.
+- Personajes seleccionados.
+- Imágenes de apoyo.
+- Composición visual.
+- Colores seleccionados.
+- Cuestionamiento del estereotipo.
+- Invitación a conocer el Reino de Muy Muy Lejano.
+
+El resultado debe tener apariencia de una pieza publicitaria real, no de una ficha de texto.
+
+Debe contar con una jerarquía visual clara, textos legibles y una composición equilibrada.
+
+Cuando el servicio de generación de imágenes esté disponible, producir una imagen real del banner.
+
+Si no existe un servicio de generación de imágenes operativo, utilizar un editor visual con los recursos disponibles y no presentar una descripción textual como si fuera una imagen terminada.
+
+### C. Resultado y descarga
+
+Mostrar el banner terminado.
+
+Permitir:
+
+- Visualizar la pieza.
+- Modificar el título.
+- Cambiar colores.
+- Cambiar imágenes.
+- Ajustar la composición.
+- Regenerar la propuesta.
+- Descargar el resultado en PNG.
+- Descargar en PDF cuando sea técnicamente posible.
+
+Incluir un campo para identificar el grupo.
+
+Ejemplo:
+
+`Grupo2_Pieza_Publicitaria.png`
+
+### D. Compartir en Padlet
+
+Incluir un botón visible:
+
+**COMPARTIR EN PADLET**
+
+El botón debe abrir:
+
+https://padlet.com/chiquiidanii/cuna-radial-pieza-publicitaria-s025uc4xn8d6b0l3wxih
+
+El estudiante podrá descargar su banner y publicarlo en el Padlet para que los demás grupos puedan observar las producciones.
+
+Si no existe una integración autorizada para publicar directamente en Padlet, permitir que el estudiante acceda al sitio y realice la publicación manualmente.
+
+---
+
+# 5. ESTACIÓN 5: REFLEXIÓN FINAL Y GALERÍA COLECTIVA EN PADLET
+
+La estación 5 debe convertirse en el espacio de cierre de la experiencia educativa.
+
+Cuando Shrek llegue a esta estación y finalice la conversación automática, debe abrirse la ficha correspondiente.
+
+**Conserva la imagen que ya tiene asignada la estación 5.**
+
+Debajo de la imagen incorpora una reflexión final que conecte los aprendizajes de las estaciones anteriores con la experiencia de creación de la estación 4.
+
+## 5.1. Texto de reflexión final
+
+Incorpora el siguiente texto:
+
+**El último hechizo: reescribir la mirada**
+
+Después de recorrer el Mundo de los Estereotipos, descubrir los prejuicios que habitan en los cuentos tradicionales y crear nuevas formas de promocionar el Reino de Muy Muy Lejano, los viajeros han demostrado que las historias pueden transformar nuestra manera de comprender a los demás.
+
+La belleza, la clase social, la racialización y el género no deberían convertirse en etiquetas que limiten el valor, las capacidades o las oportunidades de las personas.
+
+Ahora la misión continúa fuera del reino: cada viajero tiene la posibilidad de cuestionar los prejuicios que encuentra en su entorno y contribuir a construir una sociedad en la que la diversidad sea reconocida y respetada.
+
+**Pregunta central de reflexión:**
+
+Después de recorrer este reino, ¿qué prejuicio has aprendido a cuestionar y qué puedes hacer para evitar que los estereotipos determinen la manera en que ves a los demás?
+
+## 5.2. Espacio para la respuesta del estudiante
+
+Debajo de la reflexión incluir un campo de texto donde cada estudiante o grupo pueda escribir su respuesta.
+
+El campo debe:
+
+- Permitir respuestas abiertas.
+- Admitir textos de varias líneas.
+- Conservar la respuesta durante la sesión.
+- Presentar un botón para guardar la reflexión.
+- Mostrar una confirmación cuando se guarde correctamente.
+
+No generar respuestas automáticas en nombre del estudiante.
+
+## 5.3. Incorporación de Padlet en tiempo real
+
+Debajo del espacio de reflexión, incorporar un apartado titulado:
+
+**EL REINO QUE CONSTRUIMOS ENTRE TODOS**
+
+Descripción:
+
+Aquí podrás observar las cuñas radiales y piezas publicitarias creadas por tus compañeros. Descubre cómo otros grupos interpretaron los estereotipos y qué nuevas historias proponen para transformar el Reino de Muy Muy Lejano.
+
+Debajo de esta descripción, insertar Padlet directamente dentro de la ficha, mediante un iframe.
+
+Utilizar el siguiente código como referencia de integración:
+
+```html
+<div class="padlet-embed" style="border:1px solid rgba(0,0,0,0.1);border-radius:8px;box-sizing:border-box;overflow:hidden;position:relative;width:100%;background:#F4F4F4">
+  <iframe
+    src="https://padlet.com/embed/s025uc4xn8d6b0l3wxih"
+    frameborder="0"
+    allow="camera;microphone;geolocation;display-capture;clipboard-write"
+    style="width:100%;height:608px;display:block;padding:0;margin:0"
+    loading="lazy">
+  </iframe>
+</div>
+```
+
+### Requisitos de visualización
+
+- El Padlet debe aparecer integrado dentro de la ficha de la estación 5.
+- No debe abrirse únicamente como una imagen o captura de pantalla.
+- Debe permitir visualizar las publicaciones disponibles.
+- Debe mostrar las publicaciones nuevas cuando Padlet las actualice.
+- La visualización debe mantenerse conectada al contenido real del Padlet.
+- Debe conservar una altura adecuada y permitir desplazamiento.
+- Debe adaptarse a dispositivos móviles y tabletas.
+- Debe integrarse visualmente con la interfaz de la aplicación.
+
+**Importante:** La actualización en directo depende de las capacidades de inserción, publicación y permisos de Padlet. Utiliza el iframe oficial y conserva la conexión con el contenido real. No simules actualizaciones en tiempo real mediante datos estáticos.
+
+Si Padlet bloquea la inserción por permisos o políticas de seguridad, muestra un mensaje claro y un botón para abrir el tablero original.
+
+Incluir también un botón:
+
+**ABRIR PADLET**
+
+Enlace:
+
+https://padlet.com/chiquiidanii/cuna-radial-pieza-publicitaria-s025uc4xn8d6b0l3wxih
+
+Este botón debe abrir el tablero en una nueva pestaña o mediante el mecanismo de navegación compatible.
+
+---
+
+# 6. ELIMINAR LAS HERRAMIENTAS DE EDICIÓN Y ADMINISTRACIÓN
+
+Quiero que la aplicación quede en una versión final orientada al uso de los estudiantes.
+
+Por lo tanto, elimina de la interfaz:
+
+- Botones de edición administrativa.
+- Herramientas para modificar las fichas.
+- Formularios de edición de contenidos.
+- Controles para cambiar títulos o descripciones de las estaciones desde el modo docente.
+- Paneles administrativos.
+- Opciones de edición de imágenes.
+- Controles de administración de contenidos.
+- Accesos a herramientas internas de configuración que no sean necesarios para el estudiante.
+
+No debe aparecer ningún botón, menú o acceso que permita modificar la estructura pedagógica o los contenidos de las estaciones.
+
+**Distinción importante:** No elimines las herramientas de creación que necesitan los estudiantes en la estación 4. Deben conservarse los campos para escribir ideas, seleccionar personajes, diseñar títulos, elegir colores, generar productos y modificar sus propias creaciones.
+
+La eliminación debe afectar exclusivamente las herramientas de edición y administración de la aplicación, no las actividades pedagógicas.
+
+No elimines tampoco los controles normales de navegación, audio, reproducción, movimiento o interacción.
+
+---
+
+# 7. CONSERVACIÓN DEL SISTEMA DE VOCES
+
+Esta actualización no debe modificar el sistema de voces que actualmente está implementado.
+
+Conservar:
+
+- La voz del narrador.
+- Las voces individuales de los personajes.
+- Los identificadores de voz existentes.
+- Los perfiles vocales.
+- Las velocidades configuradas.
+- Las características de interpretación.
+- La reproducción automática.
+- La sincronización de audio y texto.
+- Los diálogos contextuales.
+- Los controles de reproducción.
+
+No reemplazar proveedores, no cambiar identificadores y no generar nuevas voces.
+
+La voz de cada personaje debe permanecer igual en todas las estaciones.
+
+El narrador debe conservar la misma identidad vocal y velocidad en todos los guiones.
+
+**La actualización solicitada es pedagógica, funcional y visual. No es una actualización del sistema de audio.**
+
+---
+
+# 8. CRITERIOS TÉCNICOS Y DE DISEÑO
+
+La actualización debe mantener una experiencia profesional y coherente con el universo narrativo de Shrek.
+
+### Diseño visual
+
+- Mantener la estética fantástica medieval.
+- Conservar la identidad gráfica del libro y los escenarios.
+- Utilizar tarjetas visuales elegantes.
+- Mejorar la jerarquía de títulos y textos.
+- Incorporar botones claramente identificables.
+- Evitar pantallas saturadas.
+- Mantener una composición visual coherente entre las cinco estaciones.
+
+### Experiencia de usuario
+
+- Las fichas deben abrirse después de los diálogos automáticos.
+- El estudiante debe entender qué debe hacer en cada actividad.
+- Los botones deben ejecutar acciones reales.
+- Los procesos de generación deben mostrar indicadores de carga.
+- Los errores deben comunicarse de manera comprensible.
+- Los resultados deben poder revisarse y descargarse.
+- La navegación debe ser sencilla y consistente.
+
+### Integridad técnica
+
+- Trabajar sobre los componentes existentes.
+- Evitar duplicación de código.
+- Conservar los estados y la persistencia que ya funcionan.
+- No modificar los mundos 1, 2 y 4.
+- No cambiar la estructura del mapa.
+- No eliminar personajes.
+- No alterar la transición entre 2D y 3D.
+- No modificar las posiciones físicas de las estaciones, salvo que sea indispensable para mantener la correspondencia con los cambios ya existentes.
+
+---
+
+# 9. PRUEBAS OBLIGATORIAS ANTES DE FINALIZAR
+
+Verifica el recorrido completo de las cinco estaciones.
+
+**ESTACIÓN 1**
+- [ ] Se conserva la imagen.
+- [ ] Aparece el nuevo texto.
+- [ ] La ficha se abre después de la conversación.
+- [ ] El texto se visualiza correctamente.
+
+**ESTACIÓN 2**
+- [ ] Se conserva la imagen.
+- [ ] Aparece el nuevo texto.
+- [ ] Se mantienen las referencias bibliográficas.
+- [ ] La ficha funciona correctamente.
+
+**ESTACIÓN 3**
+- [ ] Se conserva la imagen.
+- [ ] Aparece el nuevo texto.
+- [ ] Se respetan los conceptos y las palabras destacadas.
+- [ ] La ficha funciona correctamente.
+
+**ESTACIÓN 4**
+- [ ] La conversación se reproduce antes de abrir la ficha.
+- [ ] Se conserva la imagen.
+- [ ] Aparece el texto introductorio.
+- [ ] Se muestran exactamente dos actividades.
+- [ ] La cuña radial tiene su propia ficha.
+- [ ] El banner tiene su propia ficha.
+- [ ] Las instrucciones aparecen completas.
+- [ ] Los estudiantes pueden seleccionar estereotipos.
+- [ ] Los estudiantes pueden seleccionar personajes.
+- [ ] Los estudiantes pueden escribir sus propias ideas.
+- [ ] Gemini utiliza los aportes para generar los productos.
+- [ ] La cuña respeta entre 30 y 70 palabras y una duración estimada de 25 a 30 segundos.
+- [ ] El banner se puede visualizar y descargar.
+- [ ] Los archivos se pueden descargar.
+- [ ] Los botones de Padlet funcionan.
+
+**ESTACIÓN 5**
+- [ ] Se conserva la imagen.
+- [ ] Aparece el nuevo texto de reflexión.
+- [ ] Se muestra la pregunta central.
+- [ ] El estudiante puede escribir y guardar su respuesta.
+- [ ] El Padlet está integrado mediante iframe.
+- [ ] Se pueden visualizar las publicaciones reales.
+- [ ] Las nuevas publicaciones aparecen al actualizarse el tablero.
+- [ ] Existe un botón para abrir Padlet directamente.
+- [ ] La ficha se adapta a dispositivos móviles.
+
+**SISTEMA GENERAL**
+- [ ] No aparecen herramientas de edición administrativa.
+- [ ] Las herramientas de creación de los estudiantes siguen funcionando.
+- [ ] Las voces permanecen exactamente como estaban.
+- [ ] Los diálogos automáticos continúan funcionando.
+- [ ] No se han eliminado funcionalidades anteriores.
+- [ ] La navegación entre estaciones funciona correctamente.
+
+---
+
+# 10. INSTRUCCIÓN FINAL
+
+Implementa todos los cambios directamente sobre el proyecto actual.
+
+No te limites a modificar las descripciones o los textos visibles. Verifica que las fichas, las actividades, las descargas, los enlaces y la integración de Padlet funcionen realmente.
+
+Respeta íntegramente los textos pedagógicos proporcionados, las referencias bibliográficas y las instrucciones de las actividades.
+
+No inventes funcionalidades que el entorno no pueda ejecutar. Si existe una limitación técnica, identifícala y ofrece la alternativa funcional más cercana.
+
+El resultado debe ser una versión final, profesional y estable de **SHREK: UN REINO SIN ETIQUETAS**, en la que los estudiantes puedan recorrer las estaciones, comprender los contenidos, crear sus propias producciones publicitarias y compartirlas con los demás grupos.
+
+**La experiencia debe cerrar el recorrido narrativo convirtiendo a los estudiantes en protagonistas y creadores de nuevas formas de representar el Reino de Muy Muy Lejano.**

@@ -1,0 +1,164 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: 'Cinzel', Georgia, serif;
+    --font-story: 'Lora', Georgia, serif;
+    --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  }
+
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: var(--font-sans);
+    background-color: #16100b;
+    color: #2c1e12;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-story {
+  font-family: var(--font-story);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 3D Storybook Perspective Stage */
+.book-stage-perspective {
+  perspective: 2200px;
+}
+
+.book-cover-3d {
+  transform-style: preserve-3d;
+  transform-origin: left center;
+  transition: transform 1.25s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.55s ease;
+}
+
+.book-cover-3d.is-opening {
+  transform: rotateY(-162deg);
+}
+
+.book-page-turn {
+  transform-style: preserve-3d;
+  transform-origin: left center;
+  transition: transform 0.95s cubic-bezier(0.32, 0.08, 0.24, 1), opacity 0.45s ease;
+}
+
+.book-page-turn.is-flipped-1 {
+  transform: rotateY(-155deg);
+}
+
+.book-page-turn.is-flipped-2 {
+  transform: rotateY(-148deg);
+}
+
+.book-page-turn.is-flipped-3 {
+  transform: rotateY(-140deg);
+}
+
+@keyframes float-firefly {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translate3d(12px, -18px, 0) scale(1.25);
+    opacity: 0.9;
+  }
+}
+
+.firefly-particle {
+  animation: float-firefly var(--dur, 5s) ease-in-out infinite;
+  animation-delay: var(--delay, 0s);
+}
+
+@keyframes book-spread-reveal {
+  0% {
+    opacity: 0;
+    transform: scale(0.92) perspective(1600px) rotateX(8deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) perspective(1600px) rotateX(0deg);
+  }
+}
+
+.animate-book-spread {
+  animation: book-spread-reveal 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes portal-ring-spin {
+  0% {
+    transform: rotate(0deg) scale(0.95);
+  }
+  100% {
+    transform: rotate(360deg) scale(1.12);
+  }
+}
+
+.animate-portal-spin {
+  animation: portal-ring-spin 1.8s linear infinite;
+}
+
+@keyframes world-card-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-world-card {
+  animation: world-card-pop 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Parchment styling without backdrop-filter over WebGL */
+.parchment-panel {
+  background-color: rgba(247, 238, 217, 0.97);
+  background-image:
+    radial-gradient(circle at 20% 15%, rgba(255, 250, 236, 0.65), transparent 55%),
+    radial-gradient(circle at 85% 85%, rgba(210, 179, 126, 0.28), transparent 60%);
+  border: 1px solid rgba(145, 108, 56, 0.45);
+  box-shadow:
+    0 18px 40px -12px rgba(20, 12, 6, 0.55),
+    inset 0 0 24px rgba(173, 134, 72, 0.16);
+}
+
+.dark .parchment-panel {
+  background-color: rgba(34, 27, 21, 0.96);
+  background-image:
+    radial-gradient(circle at 20% 15%, rgba(68, 52, 34, 0.45), transparent 55%),
+    radial-gradient(circle at 85% 85%, rgba(18, 13, 10, 0.65), transparent 60%);
+  border: 1px solid rgba(201, 162, 86, 0.35);
+  color: #f5ebd6;
+  box-shadow:
+    0 18px 40px -12px rgba(0, 0, 0, 0.78),
+    inset 0 0 24px rgba(196, 152, 74, 0.1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .book-cover-3d,
+  .book-page-turn,
+  .firefly-particle,
+  .animate-book-spread,
+  .animate-portal-spin,
+  .animate-world-card {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+}
