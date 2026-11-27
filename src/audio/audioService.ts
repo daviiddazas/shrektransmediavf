@@ -1,5 +1,6 @@
 import { CHARACTER_VOICE_IDS } from '../data/voiceProfiles';
 import { AudioSettings, CharacterId, EmotionTag, VoiceId, VoiceProfile } from '../types/story';
+import { parseSafeHttpResponse } from '../utils/safeApiClient';
 import { mergeWavBuffers } from '../utils/storyLogic';
 import { transformWavDataUrl } from './pitchProcessor';
 import { soundEngine } from './soundEngine';
@@ -438,17 +439,25 @@ class AudioService {
       }),
     });
 
-    const data = await res.json();
-    if (!res.ok) {
-      if (res.status === 429 || res.status === 503) {
+    const parsed = await parseSafeHttpResponse(res);
+    if (!parsed.ok) {
+      if (parsed.status === 429 || parsed.status === 503) {
         this.geminiQuotaBlockedUntil = Date.now() + 60_000;
       }
-      throw new Error(data?.error || `Error ${res.status} al sintetizar voz.`);
+      throw new Error(parsed.userMessage);
     }
 
-    if (typeof data?.dataUrl === 'string' && data.dataUrl) {
-      this.clientAudioCache.set(cacheKey, data.dataUrl);
+    const data = parsed.data as {
+      dataUrl?: string;
+      cached?: boolean;
+      durationMs?: number;
+    };
+
+    if (typeof data?.dataUrl !== 'string' || !data.dataUrl) {
+      throw new Error('La respuesta de síntesis de voz no incluyó audio válido.');
     }
+
+    this.clientAudioCache.set(cacheKey, data.dataUrl);
 
     return {
       dataUrl: data.dataUrl,

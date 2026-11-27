@@ -338,7 +338,7 @@ test('characterVoices assign distinct VOICE_* IDs, genders, registers, Latin Ame
 });
 
 test('stations include exact v9 pedagogical copy, swapped Historia (Station 2) and Aprendizajes (Station 3), and Station 5 reflection copy', () => {
-  assert.equal(DEFAULT_STORY_CONFIG.version, 10);
+  assert.equal(DEFAULT_STORY_CONFIG.version, 11);
 
   const st1 = DEFAULT_STORY_CONFIG.stations[0];
   assert.equal(st1.stationKind, 'introduccion');
@@ -397,7 +397,7 @@ test('validateStoryConfigJson upgrades legacy v7 config to v9 while preserving c
 
   const res = validateStoryConfigJson(JSON.stringify(legacy));
   assert.equal(res.ok, true);
-  assert.equal(res.config?.version, 10);
+  assert.equal(res.config?.version, 11);
   assert.equal(res.config?.characterVoices.farquaad.pitch, DEFAULT_STORY_CONFIG.characterVoices.farquaad.pitch);
   assert.equal(res.config?.characterVoices.shrek.voiceId, 'VOICE_SHREK');
   assert.equal(res.config?.characterVoices.shrek.customAudioUrl, 'https://example.com/mi-shrek.mp3');
@@ -405,6 +405,8 @@ test('validateStoryConfigJson upgrades legacy v7 config to v9 while preserving c
   assert.equal(res.config?.stations[1].imageUrl, 'https://example.com/historia-custom.png');
   assert.equal(res.config?.stations[2].stationKind, 'aprendizajes');
   assert.equal(res.config?.stations[2].modalTitle, DEFAULT_STORY_CONFIG.stations[2].modalTitle);
+  assert.ok(res.config?.stations[1].intervention.portraitUrl?.includes('char_pinocho'));
+  assert.ok(res.config?.stations[2].intervention.portraitUrl?.includes('medieval_lord'));
 });
 
 test('Padlet constants, word counters, and genero radio script export match Station 4 & 5 requirements', () => {

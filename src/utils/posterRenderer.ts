@@ -1,5 +1,4 @@
-import { PROVIDED_SHREK_IMAGES } from '../data/defaultStoryData';
-import { ALL_CHARACTER_METADATA } from '../data/voiceProfiles';
+import { CHARACTER_REGISTRY } from '../data/characterRegistry';
 import { CharacterId, StereotypeType, TransmediaPosterArtifact } from '../types/story';
 
 const STEREOTYPE_BADGE_LABELS: Record<StereotypeType, string> = {
@@ -9,32 +8,14 @@ const STEREOTYPE_BADGE_LABELS: Record<StereotypeType, string> = {
   genero: 'CONTRA LOS ESTEREOTIPOS DE GÉNERO',
 };
 
-const CHAR_VISUALS: Record<
-  CharacterId,
-  { name: string; bg: string; primary: string; detail: string }
-> = {
-  narrador: { name: 'Narrador', bg: '#4b3423', primary: '#e7c98f', detail: '#fff8e8' },
-  shrek: { name: 'Shrek', bg: '#2e5d3a', primary: '#7eb648', detail: '#4b3120' },
-  burro: { name: 'Burro', bg: '#5a5049', primary: '#a3988e', detail: '#efe5d6' },
-  fiona: { name: 'Fiona', bg: '#1e5c40', primary: '#7eb648', detail: '#d4822a' },
-  gato: { name: 'Gato con Botas', bg: '#7b1b20', primary: '#da7d2a', detail: '#f0ca4d' },
-  farquaad: { name: 'Lord Farquaad', bg: '#6e1620', primary: '#f1c7a5', detail: '#1a1412' },
-  hada: { name: 'Hada Madrina', bg: '#593b94', primary: '#f6d365', detail: '#efe6dc' },
-  principe: { name: 'Príncipe', bg: '#2b4887', primary: '#f4ccb0', detail: '#d9a73b' },
-  jengibre: { name: 'Jengi', bg: '#6b3f1d', primary: '#ba7437', detail: '#fbf8f1' },
-  pinocho: { name: 'Pinocho', bg: '#8a5b2b', primary: '#e3b888', detail: '#e6b93d' },
-  dragona: { name: 'Dragona', bg: '#6d163c', primary: '#c84b6b', detail: '#f7b267' },
-  lobo: { name: 'Lobo Feroz', bg: '#374151', primary: '#9ca3af', detail: '#f9a8d4' },
-  cerditos: { name: 'Tres Cerditos', bg: '#9d174d', primary: '#fbcfe8', detail: '#fef3c7' },
-};
-
 function wrapLines(
   ctx: CanvasRenderingContext2D,
   text: string,
   maxWidth: number,
   maxLines: number,
 ): string[] {
-  const words = text.trim().split(/\s+/);
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
   const lines: string[] = [];
   let current = '';
 
@@ -82,14 +63,19 @@ function drawCharacterMedallion(
   accent: string,
   photo?: HTMLImageElement | null,
 ): void {
-  const meta = CHAR_VISUALS[cid] ?? CHAR_VISUALS.shrek;
-  const fullName = ALL_CHARACTER_METADATA[cid]?.name ?? meta.name;
+  const entry = CHARACTER_REGISTRY[cid] ?? CHARACTER_REGISTRY.shrek;
   ctx.save();
 
+  // Outer drop shadow for medallion depth
+  ctx.save();
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.52)';
+  ctx.shadowBlur = 16;
+  ctx.shadowOffsetY = 6;
   ctx.beginPath();
   ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-  ctx.fillStyle = meta.bg;
+  ctx.fillStyle = entry.badgeColor;
   ctx.fill();
+  ctx.restore();
 
   if (photo && photo.complete && photo.naturalWidth > 0) {
     ctx.save();
@@ -99,114 +85,67 @@ function drawCharacterMedallion(
     drawCoverImage(ctx, photo, cx - radius, cy - radius, radius * 2, radius * 2);
     ctx.restore();
   } else {
-    if (cid === 'shrek' || cid === 'fiona') {
-      ctx.fillStyle = meta.primary;
-      ctx.beginPath();
-      ctx.ellipse(cx - radius * 0.56, cy - radius * 0.25, radius * 0.22, radius * 0.12, -0.5, 0, Math.PI * 2);
-      ctx.ellipse(cx + radius * 0.56, cy - radius * 0.25, radius * 0.22, radius * 0.12, 0.5, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (cid === 'burro') {
-      ctx.fillStyle = meta.primary;
-      ctx.beginPath();
-      ctx.ellipse(cx - radius * 0.28, cy - radius * 0.55, radius * 0.14, radius * 0.36, -0.25, 0, Math.PI * 2);
-      ctx.ellipse(cx + radius * 0.28, cy - radius * 0.55, radius * 0.14, radius * 0.36, 0.25, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (cid === 'gato') {
-      ctx.fillStyle = '#201815';
-      ctx.beginPath();
-      ctx.ellipse(cx, cy - radius * 0.35, radius * 0.62, radius * 0.15, -0.1, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillRect(cx - radius * 0.28, cy - radius * 0.7, radius * 0.56, radius * 0.34);
-    } else if (cid === 'pinocho') {
-      ctx.fillStyle = meta.detail;
-      ctx.beginPath();
-      ctx.moveTo(cx - radius * 0.36, cy - radius * 0.28);
-      ctx.lineTo(cx, cy - radius * 0.78);
-      ctx.lineTo(cx + radius * 0.36, cy - radius * 0.28);
-      ctx.closePath();
-      ctx.fill();
-    } else if (cid === 'dragona') {
-      ctx.fillStyle = meta.detail;
-      ctx.beginPath();
-      ctx.moveTo(cx - radius * 0.3, cy - radius * 0.32);
-      ctx.lineTo(cx - radius * 0.48, cy - radius * 0.75);
-      ctx.lineTo(cx - radius * 0.1, cy - radius * 0.42);
-      ctx.closePath();
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(cx + radius * 0.3, cy - radius * 0.32);
-      ctx.lineTo(cx + radius * 0.48, cy - radius * 0.75);
-      ctx.lineTo(cx + radius * 0.1, cy - radius * 0.42);
-      ctx.closePath();
-      ctx.fill();
-    } else if (cid === 'lobo') {
-      ctx.fillStyle = meta.primary;
-      ctx.beginPath();
-      ctx.moveTo(cx - radius * 0.4, cy - radius * 0.25);
-      ctx.lineTo(cx - radius * 0.26, cy - radius * 0.72);
-      ctx.lineTo(cx - radius * 0.08, cy - radius * 0.32);
-      ctx.closePath();
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(cx + radius * 0.4, cy - radius * 0.25);
-      ctx.lineTo(cx + radius * 0.26, cy - radius * 0.72);
-      ctx.lineTo(cx + radius * 0.08, cy - radius * 0.32);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = meta.detail;
-      ctx.beginPath();
-      ctx.ellipse(cx, cy - radius * 0.4, radius * 0.32, radius * 0.16, 0, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (cid === 'cerditos') {
-      ctx.fillStyle = meta.primary;
-      ctx.beginPath();
-      ctx.arc(cx - radius * 0.32, cy - radius * 0.38, radius * 0.16, 0, Math.PI * 2);
-      ctx.arc(cx + radius * 0.32, cy - radius * 0.38, radius * 0.16, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (cid === 'farquaad' || cid === 'principe' || cid === 'hada') {
-      ctx.fillStyle = meta.detail;
-      ctx.beginPath();
-      ctx.arc(cx, cy - radius * 0.18, radius * 0.48, Math.PI, 0);
-      ctx.fill();
-    }
-
+    // Neutral heraldic monogram fallback for THIS exact character (never another character's image)
+    const crestGrad = ctx.createRadialGradient(
+      cx - radius * 0.25,
+      cy - radius * 0.25,
+      radius * 0.1,
+      cx,
+      cy,
+      radius,
+    );
+    crestGrad.addColorStop(0, entry.badgeColor);
+    crestGrad.addColorStop(1, '#1a120b');
     ctx.beginPath();
-    ctx.arc(cx, cy + 4, radius * 0.42, 0, Math.PI * 2);
-    ctx.fillStyle = meta.primary;
-    ctx.fill();
-
-    ctx.fillStyle = '#1d140c';
-    ctx.beginPath();
-    ctx.arc(cx - radius * 0.15, cy - 2, radius * 0.065, 0, Math.PI * 2);
-    ctx.arc(cx + radius * 0.15, cy - 2, radius * 0.065, 0, Math.PI * 2);
+    ctx.arc(cx, cy, radius - 2, 0, Math.PI * 2);
+    ctx.fillStyle = crestGrad;
     ctx.fill();
 
     ctx.beginPath();
-    ctx.arc(cx, cy + radius * 0.12, radius * 0.16, 0.15, Math.PI - 0.15);
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = '#1d140c';
+    ctx.arc(cx, cy, radius - 10, 0, Math.PI * 2);
+    ctx.strokeStyle = `${accent}66`;
+    ctx.lineWidth = 1.5;
     ctx.stroke();
+
+    ctx.fillStyle = '#fff8e8';
+    ctx.font = `bold ${Math.round(radius * 0.56)}px Georgia, serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(entry.initials, cx, cy);
+    ctx.textBaseline = 'alphabetic';
   }
 
+  // Double metallic/accent ring
   ctx.beginPath();
   ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-  ctx.lineWidth = 4;
+  ctx.lineWidth = 3.5;
   ctx.strokeStyle = accent;
   ctx.stroke();
 
-  // Name badge underneath
-  const badgeW = Math.max(radius * 2.05, 92);
-  ctx.fillStyle = 'rgba(18, 12, 7, 0.9)';
   ctx.beginPath();
-  ctx.roundRect(cx - badgeW / 2, cy + radius * 0.78, badgeW, 24, 10);
+  ctx.arc(cx, cy, radius - 4, 0, Math.PI * 2);
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(255, 248, 232, 0.35)';
+  ctx.stroke();
+
+  // Character name nameplate underneath
+  const label = entry.displayName.slice(0, 18);
+  ctx.font = 'bold 11.5px "Plus Jakarta Sans", sans-serif';
+  const measuredW = ctx.measureText(label).width + 22;
+  const badgeW = Math.max(radius * 1.9, Math.min(measuredW, 176));
+  const badgeY = cy + radius * 0.78;
+
+  ctx.fillStyle = 'rgba(14, 10, 6, 0.92)';
+  ctx.beginPath();
+  ctx.roundRect(cx - badgeW / 2, badgeY, badgeW, 23, 9);
   ctx.fill();
   ctx.strokeStyle = accent;
-  ctx.lineWidth = 1;
+  ctx.lineWidth = 1.2;
   ctx.stroke();
+
   ctx.fillStyle = '#faf0d7';
-  ctx.font = 'bold 12px "Plus Jakarta Sans", sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(fullName.slice(0, 16), cx, cy + radius * 0.78 + 16);
+  ctx.fillText(label, cx, badgeY + 15.5);
 
   ctx.restore();
 }
@@ -224,52 +163,100 @@ function drawMotifEmblem(
   ctx.scale(scale, scale);
   ctx.strokeStyle = accent;
   ctx.fillStyle = accent;
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 2.6;
 
   if (motif === 'crown') {
     ctx.beginPath();
-    ctx.moveTo(-42, 18);
-    ctx.lineTo(-48, -16);
-    ctx.lineTo(-20, 2);
-    ctx.lineTo(0, -26);
-    ctx.lineTo(20, 2);
-    ctx.lineTo(48, -16);
-    ctx.lineTo(42, 18);
+    ctx.moveTo(-40, 16);
+    ctx.lineTo(-46, -16);
+    ctx.lineTo(-18, 2);
+    ctx.lineTo(0, -24);
+    ctx.lineTo(18, 2);
+    ctx.lineTo(46, -16);
+    ctx.lineTo(40, 16);
     ctx.closePath();
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(0, 0, 54, 0, Math.PI * 2);
+    ctx.arc(0, 0, 52, 0, Math.PI * 2);
     ctx.stroke();
   } else if (motif === 'swamp') {
     ctx.beginPath();
-    ctx.arc(0, 0, 46, 0, Math.PI * 2);
+    ctx.arc(0, 0, 44, 0, Math.PI * 2);
     ctx.stroke();
     ctx.beginPath();
-    ctx.ellipse(0, 14, 34, 11, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 13, 32, 10, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(0, -10, 15, 0, Math.PI * 2);
+    ctx.arc(0, -10, 14, 0, Math.PI * 2);
     ctx.stroke();
   } else if (motif === 'lantern') {
-    ctx.strokeRect(-22, -26, 44, 52);
+    ctx.strokeRect(-20, -24, 40, 48);
     ctx.beginPath();
-    ctx.arc(0, 0, 14, 0, Math.PI * 2);
+    ctx.arc(0, 0, 13, 0, Math.PI * 2);
     ctx.fill();
   } else if (motif === 'scroll') {
-    ctx.strokeRect(-32, -26, 64, 52);
+    ctx.strokeRect(-30, -24, 60, 48);
     ctx.beginPath();
-    ctx.arc(-32, -26, 8, 0, Math.PI * 2);
-    ctx.arc(32, 26, 8, 0, Math.PI * 2);
+    ctx.arc(-30, -24, 7, 0, Math.PI * 2);
+    ctx.arc(30, 24, 7, 0, Math.PI * 2);
     ctx.fill();
   } else {
     ctx.beginPath();
-    ctx.ellipse(0, 0, 36, 46, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, 34, 44, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.beginPath();
-    ctx.ellipse(0, 0, 26, 36, 0, 0, Math.PI * 2);
-    ctx.globalAlpha = 0.25;
+    ctx.ellipse(0, 0, 24, 34, 0, 0, Math.PI * 2);
+    ctx.globalAlpha = 0.24;
     ctx.fill();
   }
+  ctx.restore();
+}
+
+function drawSecondaryChips(
+  ctx: CanvasRenderingContext2D,
+  chips: string[],
+  centerX: number,
+  y: number,
+  maxTotalWidth: number,
+  accent: string,
+  ink: string,
+  align: 'center' | 'left',
+): void {
+  const clean = chips.map((c) => c.trim()).filter(Boolean).slice(0, 2);
+  if (clean.length === 0) return;
+
+  ctx.save();
+  ctx.font = 'bold 12px "Plus Jakarta Sans", sans-serif';
+  const gap = 12;
+  const maxChipW = clean.length === 1 ? maxTotalWidth : Math.floor((maxTotalWidth - gap) / 2);
+
+  const prepared = clean.map((raw) => {
+    let txt = raw;
+    while (txt.length > 8 && ctx.measureText(txt).width + 24 > maxChipW) {
+      txt = `${txt.slice(0, -4).trim()}…`;
+    }
+    const w = Math.min(maxChipW, ctx.measureText(txt).width + 26);
+    return { txt, w };
+  });
+
+  const totalW = prepared.reduce((acc, item) => acc + item.w, 0) + (prepared.length - 1) * gap;
+  let curX = align === 'center' ? centerX - totalW / 2 : centerX;
+
+  for (const item of prepared) {
+    ctx.fillStyle = 'rgba(20, 15, 10, 0.72)';
+    ctx.beginPath();
+    ctx.roundRect(curX, y, item.w, 26, 8);
+    ctx.fill();
+    ctx.strokeStyle = `${accent}aa`;
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+
+    ctx.fillStyle = ink;
+    ctx.textAlign = 'center';
+    ctx.fillText(item.txt, curX + item.w / 2, y + 17);
+    curX += item.w + gap;
+  }
+
   ctx.restore();
 }
 
@@ -277,14 +264,17 @@ function loadCorsImage(url: string): Promise<HTMLImageElement | null> {
   if (typeof Image === 'undefined' || !url.trim()) return Promise.resolve(null);
   return new Promise((resolve) => {
     const img = new Image();
-    img.crossOrigin = 'anonymous';
+    // Root-relative assets in same origin don't require crossOrigin, remote GitHub URLs do
+    if (/^https?:\/\//i.test(url)) {
+      img.crossOrigin = 'anonymous';
+    }
     let settled = false;
     const timer = window.setTimeout(() => {
       if (!settled) {
         settled = true;
         resolve(null);
       }
-    }, 3500);
+    }, 4500);
     img.onload = () => {
       if (!settled) {
         settled = true;
@@ -330,7 +320,7 @@ function paintBannerOrPosterCanvas(
       ? 'Georgia, serif'
       : '"Plus Jakarta Sans", sans-serif';
 
-  // 1. Background gradient + optional Shrek background image with high-contrast scrim
+  // 1. Background gradient + optional Shrek scenery + high-contrast editorial scrim
   const grad = ctx.createLinearGradient(0, 0, isLandscapeBanner ? width : 0, height);
   grad.addColorStop(0, palette.bgTop);
   grad.addColorStop(1, palette.bgBottom);
@@ -339,186 +329,234 @@ function paintBannerOrPosterCanvas(
 
   if (bgImage && bgImage.complete && bgImage.naturalWidth > 0) {
     ctx.save();
-    ctx.globalAlpha = 0.42;
+    ctx.globalAlpha = 0.44;
     drawCoverImage(ctx, bgImage, 0, 0, width, height);
     ctx.restore();
 
     const scrim = ctx.createLinearGradient(0, 0, isLandscapeBanner ? width : 0, height);
-    scrim.addColorStop(0, `${palette.bgTop}cc`);
-    scrim.addColorStop(0.55, `${palette.bgBottom}b8`);
-    scrim.addColorStop(1, `${palette.bgBottom}e8`);
+    scrim.addColorStop(0, `${palette.bgTop}d6`);
+    scrim.addColorStop(0.52, `${palette.bgBottom}bf`);
+    scrim.addColorStop(1, `${palette.bgBottom}eb`);
     ctx.fillStyle = scrim;
     ctx.fillRect(0, 0, width, height);
   }
 
-  // Graphic style atmospheric accents
+  // Subtle vignette for studio agency depth
+  const vignette = ctx.createRadialGradient(
+    width / 2,
+    height / 2,
+    Math.min(width, height) * 0.25,
+    width / 2,
+    height / 2,
+    Math.max(width, height) * 0.72,
+  );
+  vignette.addColorStop(0, 'rgba(0,0,0,0)');
+  vignette.addColorStop(1, 'rgba(0,0,0,0.38)');
+  ctx.fillStyle = vignette;
+  ctx.fillRect(0, 0, width, height);
+
+  // Graphic style atmospheric textures
   ctx.save();
   ctx.fillStyle = palette.accent;
   if (graphicStyle === 'grabado_satirico') {
-    ctx.globalAlpha = 0.08;
-    for (let yLine = 32; yLine < height - 32; yLine += 14) {
+    ctx.globalAlpha = 0.07;
+    for (let yLine = 30; yLine < height - 30; yLine += 12) {
       ctx.fillRect(28, yLine, width - 56, 1);
     }
   } else if (graphicStyle === 'editorial_critico') {
-    ctx.globalAlpha = 0.14;
-    ctx.fillRect(28, 92, width - 56, 5);
-    ctx.fillRect(28, height - 86, width - 56, 5);
+    ctx.globalAlpha = 0.16;
+    ctx.fillRect(28, 76, width - 56, 3);
+    ctx.fillRect(28, height - 66, width - 56, 3);
   } else if (graphicStyle === 'campana_juvenil') {
-    ctx.globalAlpha = 0.12;
+    ctx.globalAlpha = 0.11;
     ctx.beginPath();
-    ctx.arc(width - 95, 130, 120, 0, Math.PI * 2);
-    ctx.arc(95, height - 120, 140, 0, Math.PI * 2);
+    ctx.arc(width - 90, 120, 125, 0, Math.PI * 2);
+    ctx.arc(90, height - 110, 140, 0, Math.PI * 2);
     ctx.fill();
   } else {
-    ctx.globalAlpha = 0.07;
+    ctx.globalAlpha = 0.065;
     const cxRay = isLandscapeBanner ? width * 0.72 : width / 2;
-    const cyRay = isLandscapeBanner ? height * 0.48 : 290;
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
+    const cyRay = isLandscapeBanner ? height * 0.45 : 290;
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
       ctx.beginPath();
       ctx.moveTo(cxRay, cyRay);
-      ctx.lineTo(cxRay + Math.cos(a) * 650, cyRay + Math.sin(a) * 650);
-      ctx.lineTo(cxRay + Math.cos(a + 0.14) * 650, cyRay + Math.sin(a + 0.14) * 650);
+      ctx.lineTo(cxRay + Math.cos(a) * 680, cyRay + Math.sin(a) * 680);
+      ctx.lineTo(cxRay + Math.cos(a + 0.11) * 680, cyRay + Math.sin(a + 0.11) * 680);
       ctx.closePath();
       ctx.fill();
     }
   }
   ctx.restore();
 
-  // 2. Ornate medieval/advertising border
+  // 2. Ornate double border
   ctx.strokeStyle = palette.accent;
-  ctx.lineWidth = graphicStyle === 'editorial_critico' ? 5 : 4;
-  ctx.strokeRect(18, 18, width - 36, height - 36);
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(28, 28, width - 56, height - 56);
+  ctx.lineWidth = graphicStyle === 'editorial_critico' ? 4.5 : 3.5;
+  ctx.strokeRect(16, 16, width - 32, height - 32);
+  ctx.lineWidth = 1.25;
+  ctx.strokeRect(25, 25, width - 50, height - 50);
 
   const chars = artifact.characters.slice(0, 4);
   const badgeText = STEREOTYPE_BADGE_LABELS[artifact.stereotype];
+  const secondaryList = artifact.secondaryMessages ?? [];
+  const reflectionText = (artifact.reflectionMessage ?? '').trim();
+  const campaignLabel = (artifact.campaignName || 'Reino sin Etiquetas').trim();
 
   if (isLandscapeBanner) {
-    // 1200 x 630 ADVERTISING BANNER LAYOUT
+    // 1200 x 630 LOGICAL ADVERTISING BANNER (rendered at 1800 x 945 crisp resolution)
     if (layoutStyle === 'split_columns') {
-      // Left: Text Column (0..660), Right: Characters + Motif Showcase (680..1150)
+      // Top-left stereotype pill
       ctx.fillStyle = palette.badgeBg;
       ctx.beginPath();
-      ctx.roundRect(52, 48, 490, 34, 17);
-      ctx.fill();
-      ctx.strokeStyle = palette.accent;
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-
-      ctx.fillStyle = '#fff8e8';
-      ctx.font = 'bold 13px "Plus Jakarta Sans", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(badgeText, 52 + 245, 70);
-
-      ctx.textAlign = 'left';
-      ctx.fillStyle = palette.accent;
-      ctx.font = `bold 40px ${displayFontFamily}`;
-      const headlineLines = wrapLines(ctx, artifact.headline.toUpperCase(), 620, 3);
-      let y = 130;
-      for (const line of headlineLines) {
-        ctx.fillText(line, 52, y);
-        y += 46;
-      }
-
-      ctx.fillStyle = palette.ink;
-      ctx.font = `bold 23px ${displayFontFamily}`;
-      const sloganLines = wrapLines(ctx, artifact.slogan, 620, 2);
-      y += 12;
-      for (const line of sloganLines) {
-        ctx.fillText(line, 52, y);
-        y += 30;
-      }
-
-      ctx.fillStyle = 'rgba(12, 10, 8, 0.56)';
-      ctx.beginPath();
-      ctx.roundRect(52, Math.max(y + 10, 330), 620, 140, 14);
+      ctx.roundRect(48, 40, 405, 28, 14);
       ctx.fill();
       ctx.strokeStyle = palette.accent;
       ctx.lineWidth = 1.4;
       ctx.stroke();
 
+      ctx.fillStyle = '#fff8e8';
+      ctx.font = 'bold 11.5px "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(badgeText, 48 + 202.5, 58.5);
+
+      ctx.textAlign = 'left';
       ctx.fillStyle = palette.ink;
-      ctx.font = `17.5px ${bodyFontFamily}`;
-      const bodyLines = wrapLines(ctx, artifact.bodyMessage, 580, 4);
-      let bY = Math.max(y + 42, 362);
-      for (const line of bodyLines) {
-        ctx.fillText(line, 72, bY);
-        bY += 26;
-      }
+      ctx.globalAlpha = 0.85;
+      ctx.font = 'bold 11.5px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(campaignLabel.toUpperCase().slice(0, 32), 466, 58.5);
+      ctx.globalAlpha = 1;
 
+      // Headline with crisp drop shadow
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.55)';
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 3;
       ctx.fillStyle = palette.accent;
-      ctx.font = `italic 16px ${displayFontFamily}`;
-      const qLines = wrapLines(ctx, artifact.characterQuote, 620, 2);
-      let qY = 516;
-      for (const line of qLines) {
-        ctx.fillText(line, 52, qY);
-        qY += 22;
+      ctx.font = `bold 36px ${displayFontFamily}`;
+      const headlineLines = wrapLines(ctx, artifact.headline.toUpperCase(), 616, 2);
+      let y = 110;
+      for (const line of headlineLines) {
+        ctx.fillText(line, 48, y);
+        y += 42;
+      }
+      ctx.restore();
+
+      // Slogan
+      ctx.fillStyle = palette.ink;
+      ctx.font = `bold 21px ${displayFontFamily}`;
+      const sloganLines = wrapLines(ctx, artifact.slogan, 616, 2);
+      y += 4;
+      for (const line of sloganLines) {
+        ctx.fillText(line, 48, y);
+        y += 27;
       }
 
-      // Right Showcase Panel
-      ctx.fillStyle = 'rgba(12, 10, 8, 0.42)';
+      // Main copy container
+      const boxY = Math.max(y + 8, 250);
+      const boxH = 148;
+      ctx.fillStyle = 'rgba(10, 8, 6, 0.64)';
       ctx.beginPath();
-      ctx.roundRect(700, 52, 448, 494, 18);
+      ctx.roundRect(48, boxY, 618, boxH, 14);
       ctx.fill();
-      ctx.strokeStyle = palette.accent;
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = `${palette.accent}cc`;
+      ctx.lineWidth = 1.4;
       ctx.stroke();
 
-      drawMotifEmblem(ctx, artifact.motif, 924, 118, palette.accent, 0.85);
+      ctx.fillStyle = palette.ink;
+      ctx.font = `16.5px ${bodyFontFamily}`;
+      const bodyLines = wrapLines(ctx, artifact.bodyMessage, 580, 4);
+      let bY = boxY + 31;
+      for (const line of bodyLines) {
+        ctx.fillText(line, 66, bY);
+        bY += 24;
+      }
+
+      // Secondary campaign tags
+      if (secondaryList.length > 0) {
+        drawSecondaryChips(ctx, secondaryList, 48, boxY + boxH + 14, 618, palette.accent, palette.ink, 'left');
+      }
+
+      // Character quote
+      ctx.fillStyle = palette.accent;
+      ctx.font = `italic 15px ${displayFontFamily}`;
+      const qY = secondaryList.length > 0 ? boxY + boxH + 62 : boxY + boxH + 28;
+      const qLines = wrapLines(ctx, artifact.characterQuote, 618, 2);
+      qLines.forEach((line, idx) => {
+        ctx.fillText(line, 48, qY + idx * 20);
+      });
+
+      // Right Showcase Panel (no text overlap)
+      ctx.fillStyle = 'rgba(10, 8, 6, 0.46)';
+      ctx.beginPath();
+      ctx.roundRect(692, 40, 460, 502, 18);
+      ctx.fill();
+      ctx.strokeStyle = palette.accent;
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      drawMotifEmblem(ctx, artifact.motif, 922, 98, palette.accent, 0.72);
       const cols = chars.length === 1 ? 1 : 2;
-      const spacingX = cols === 1 ? 0 : 178;
-      const startX = 924 - ((cols - 1) * spacingX) / 2;
+      const spacingX = cols === 1 ? 0 : 186;
+      const startX = 922 - ((cols - 1) * spacingX) / 2;
       chars.forEach((cid, idx) => {
         const col = idx % 2;
         const row = Math.floor(idx / 2);
-        const cy = chars.length <= 2 ? 320 : 255 + row * 172;
+        const cy = chars.length <= 2 ? 320 : 244 + row * 172;
+        const radius = chars.length === 1 ? 80 : chars.length === 2 ? 64 : 50;
         drawCharacterMedallion(
           ctx,
           cid,
           startX + col * spacingX,
           cy,
-          chars.length <= 2 ? 64 : 52,
+          radius,
           palette.accent,
           charImages[cid] ?? null,
         );
       });
     } else {
-      // Hero Top or Editorial Badge Horizontal Banner (centered cinematic banner)
+      // HERO_TOP or EDITORIAL_BADGE LANDSCAPE BANNER (1200 x 630)
+      drawMotifEmblem(ctx, artifact.motif, 96, 98, palette.accent, 0.66);
+      drawMotifEmblem(ctx, artifact.motif, width - 96, 98, palette.accent, 0.66);
+
+      // Centered Stereotype + Campaign Header Pill
+      const topLabel = `${badgeText} · ${campaignLabel.toUpperCase().slice(0, 28)}`;
+      ctx.font = 'bold 11.5px "Plus Jakarta Sans", sans-serif';
+      const pillW = Math.min(width - 280, Math.max(480, ctx.measureText(topLabel).width + 44));
       ctx.fillStyle = palette.badgeBg;
       ctx.beginPath();
-      ctx.roundRect(260, 44, width - 520, 34, 17);
+      ctx.roundRect((width - pillW) / 2, 36, pillW, 28, 14);
       ctx.fill();
       ctx.strokeStyle = palette.accent;
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.4;
       ctx.stroke();
 
       ctx.fillStyle = '#fff8e8';
-      ctx.font = 'bold 13px "Plus Jakarta Sans", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(badgeText, width / 2, 66);
+      ctx.fillText(topLabel, width / 2, 54.5);
 
-      // Headline across top
+      // Headline with crisp shadow
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.55)';
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 3;
       ctx.fillStyle = palette.accent;
-      ctx.font = `bold 42px ${displayFontFamily}`;
-      const headlineLines = wrapLines(ctx, artifact.headline.toUpperCase(), width - 140, 2);
-      let y = 122;
+      ctx.font = `bold 38px ${displayFontFamily}`;
+      const headlineLines = wrapLines(ctx, artifact.headline.toUpperCase(), width - 250, 2);
+      let y = 104;
       for (const line of headlineLines) {
         ctx.fillText(line, width / 2, y);
-        y += 46;
+        y += 42;
       }
+      ctx.restore();
 
-      // Motif emblem subtly left & right
-      drawMotifEmblem(ctx, artifact.motif, 118, 128, palette.accent, 0.72);
-      drawMotifEmblem(ctx, artifact.motif, width - 118, 128, palette.accent, 0.72);
-
-      // Character Row
-      const charRowY = Math.max(y + 42, 232);
-      const spreadRange = charPlacement === 'spread' ? 760 : charPlacement === 'badge' ? 500 : 620;
-      const spacing = chars.length === 1 ? 0 : Math.min(200, spreadRange / Math.max(1, chars.length - 1));
+      // Character Showcase Row (strictly separated from headline and copy box)
+      const radius = charPlacement === 'badge' ? 45 : 52;
+      const charRowY = Math.max(y + 38, 212);
+      const spreadRange = charPlacement === 'spread' ? 760 : charPlacement === 'badge' ? 490 : 620;
+      const spacing =
+        chars.length === 1 ? 0 : Math.min(205, spreadRange / Math.max(1, chars.length - 1));
       const startX = width / 2 - ((chars.length - 1) * spacing) / 2;
-      const radius = charPlacement === 'badge' ? 48 : 56;
+
       chars.forEach((cid, idx) => {
         drawCharacterMedallion(
           ctx,
@@ -531,11 +569,11 @@ function paintBannerOrPosterCanvas(
         );
       });
 
-      // Editorial copy box bottom half
-      const boxY = charRowY + radius + 44;
-      const boxH = 164;
+      // Main Editorial Box
+      const boxY = charRowY + radius + 36;
+      const boxH = secondaryList.length > 0 ? 182 : 154;
       ctx.fillStyle =
-        layoutStyle === 'editorial_badge' ? 'rgba(12, 10, 8, 0.72)' : 'rgba(12, 10, 8, 0.56)';
+        layoutStyle === 'editorial_badge' ? 'rgba(10, 8, 6, 0.78)' : 'rgba(10, 8, 6, 0.62)';
       ctx.beginPath();
       ctx.roundRect(72, boxY, width - 144, boxH, 16);
       ctx.fill();
@@ -544,43 +582,57 @@ function paintBannerOrPosterCanvas(
       ctx.stroke();
 
       ctx.fillStyle = palette.ink;
-      ctx.font = `bold 23px ${displayFontFamily}`;
-      const sloganLines = wrapLines(ctx, artifact.slogan, width - 200, 2);
-      let tY = boxY + 38;
+      ctx.font = `bold 21.5px ${displayFontFamily}`;
+      const sloganLines = wrapLines(ctx, artifact.slogan, width - 196, 2);
+      let tY = boxY + 32;
       for (const line of sloganLines) {
         ctx.fillText(line, width / 2, tY);
-        tY += 28;
+        tY += 26;
       }
 
-      ctx.font = `17px ${bodyFontFamily}`;
-      const bodyLines = wrapLines(ctx, artifact.bodyMessage, width - 200, 3);
-      tY += 8;
+      ctx.font = `16.5px ${bodyFontFamily}`;
+      const bodyLines = wrapLines(ctx, artifact.bodyMessage, width - 196, 3);
+      tY += 6;
       for (const line of bodyLines) {
         ctx.fillText(line, width / 2, tY);
-        tY += 24;
+        tY += 23;
       }
 
+      if (secondaryList.length > 0) {
+        drawSecondaryChips(
+          ctx,
+          secondaryList,
+          width / 2,
+          boxY + boxH - 36,
+          width - 210,
+          palette.accent,
+          palette.ink,
+          'center',
+        );
+      }
+
+      // Quote line underneath box
       ctx.fillStyle = palette.accent;
-      ctx.font = `italic 15.5px ${displayFontFamily}`;
-      ctx.fillText(artifact.characterQuote.slice(0, 96), width / 2, boxY + boxH + 28);
+      ctx.font = `italic 15px ${displayFontFamily}`;
+      ctx.fillText(artifact.characterQuote.slice(0, 102), width / 2, Math.min(boxY + boxH + 25, 554));
     }
 
-    // Banner Footer
+    // Banner Footer with reflection call-to-action + Group tag
+    ctx.fillStyle = 'rgba(10, 8, 6, 0.55)';
+    ctx.fillRect(26, height - 58, width - 52, 32);
+
     ctx.fillStyle = palette.ink;
-    ctx.globalAlpha = 0.88;
-    ctx.font = 'bold 13px "Plus Jakarta Sans", sans-serif';
+    ctx.font = 'bold 12px "Plus Jakarta Sans", sans-serif';
     ctx.textAlign = 'center';
     const groupTag = artifact.groupId ? `${artifact.groupId.toUpperCase()} · ` : '';
-    ctx.fillText(
-      `${groupTag}VISITA MUY MUY LEJANO · SHREK: UN REINO SIN ETIQUETAS`,
-      width / 2,
-      height - 40,
-    );
-    ctx.globalAlpha = 1;
+    const footerCopy = reflectionText
+      ? `${groupTag}${reflectionText.slice(0, 74)} · MUY MUY LEJANO`
+      : `${groupTag}VISITA MUY MUY LEJANO · SHREK: UN REINO SIN ETIQUETAS`;
+    ctx.fillText(footerCopy, width / 2, height - 38);
     return;
   }
 
-  // PORTRAIT POSTER FALLBACK (640 x 840)
+  // PORTRAIT CARTEL FALLBACK (640 x 840 logical)
   ctx.fillStyle = palette.badgeBg;
   ctx.beginPath();
   ctx.roundRect(64, 48, width - 128, 34, 17);
@@ -626,7 +678,7 @@ function paintBannerOrPosterCanvas(
 
   const boxY = emblemY + 184;
   ctx.fillStyle =
-    layoutStyle === 'editorial_badge' ? 'rgba(12, 10, 8, 0.62)' : 'rgba(12, 10, 8, 0.44)';
+    layoutStyle === 'editorial_badge' ? 'rgba(12, 10, 8, 0.7)' : 'rgba(12, 10, 8, 0.5)';
   ctx.beginPath();
   ctx.roundRect(52, boxY, width - 104, 178, 16);
   ctx.fill();
@@ -672,13 +724,25 @@ function paintBannerOrPosterCanvas(
   ctx.globalAlpha = 1;
 }
 
+function createScaledBannerCanvas(isLandscapeBanner: boolean): {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D | null;
+} {
+  const scaleFactor = 1.5; // 1800 x 945 crisp advertising banner
+  const canvas = document.createElement('canvas');
+  canvas.width = (isLandscapeBanner ? 1200 : 640) * scaleFactor;
+  canvas.height = (isLandscapeBanner ? 630 : 840) * scaleFactor;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.scale(scaleFactor, scaleFactor);
+  }
+  return { canvas, ctx };
+}
+
 export function renderPosterToPngDataUrl(artifact: TransmediaPosterArtifact): string {
   if (typeof document === 'undefined') return '';
   const isLandscapeBanner = artifact.aspectMode !== 'cartel';
-  const canvas = document.createElement('canvas');
-  canvas.width = isLandscapeBanner ? 1200 : 640;
-  canvas.height = isLandscapeBanner ? 630 : 840;
-  const ctx = canvas.getContext('2d');
+  const { canvas, ctx } = createScaledBannerCanvas(isLandscapeBanner);
   if (!ctx) return '';
 
   paintBannerOrPosterCanvas(ctx, artifact, null, {});
@@ -690,10 +754,7 @@ export async function renderBannerToPngDataUrl(
 ): Promise<string> {
   if (typeof document === 'undefined') return '';
   const isLandscapeBanner = artifact.aspectMode !== 'cartel';
-  const canvas = document.createElement('canvas');
-  canvas.width = isLandscapeBanner ? 1200 : 640;
-  canvas.height = isLandscapeBanner ? 630 : 840;
-  const ctx = canvas.getContext('2d');
+  const { canvas, ctx } = createScaledBannerCanvas(isLandscapeBanner);
   if (!ctx) return '';
 
   const chars = artifact.characters.slice(0, 4);
@@ -702,10 +763,8 @@ export async function renderBannerToPngDataUrl(
     : Promise.resolve(null);
 
   const charPromises = chars.map(async (cid) => {
-    const meta = ALL_CHARACTER_METADATA[cid];
-    const url = meta
-      ? PROVIDED_SHREK_IMAGES[meta.portraitKey as keyof typeof PROVIDED_SHREK_IMAGES] || ''
-      : '';
+    const entry = CHARACTER_REGISTRY[cid];
+    const url = entry?.imageUrl || '';
     const img = url ? await loadCorsImage(url) : null;
     return [cid, img] as const;
   });
@@ -717,8 +776,10 @@ export async function renderBannerToPngDataUrl(
   try {
     return canvas.toDataURL('image/png');
   } catch {
-    // Fallback if a tainted image slipped through
-    paintBannerOrPosterCanvas(ctx, artifact, null, {});
-    return canvas.toDataURL('image/png');
+    // Fallback if a tainted remote image slipped through: preserve character neutral crests without substituting photos
+    const { canvas: safeCanvas, ctx: safeCtx } = createScaledBannerCanvas(isLandscapeBanner);
+    if (!safeCtx) return '';
+    paintBannerOrPosterCanvas(safeCtx, artifact, null, {});
+    return safeCanvas.toDataURL('image/png');
   }
 }

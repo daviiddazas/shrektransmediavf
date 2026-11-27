@@ -1,4 +1,4 @@
-import { VoiceRegister } from '../types/story';
+import type { VoiceRegister } from '../types/story.ts';
 
 export interface VocalSculptOptions {
   /** Character slider pitch (0.45..2.20, default 1.0) */

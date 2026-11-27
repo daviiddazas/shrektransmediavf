@@ -1,3 +1,4 @@
+import { CHARACTER_REGISTRY, TRANSMEDIA_CHARACTER_IDS } from './characterRegistry';
 import { CharacterId, EmotionTag, VoiceId, VoiceProfile } from '../types/story';
 
 export const CHARACTER_VOICE_IDS: Record<CharacterId, VoiceId> = {
@@ -32,134 +33,39 @@ export const EMOTION_TAG_LABELS: Record<EmotionTag, string> = {
 
 export interface CharacterCardMeta {
   id: CharacterId;
+  internalName: string;
   name: string;
   role: string;
   initials: string;
   badgeColor: string;
-  portraitKey: string;
+  portraitKey: CharacterId;
+  imageUrl: string;
+  altText: string;
+  description: string;
 }
 
-export const TRANSMEDIA_CAST_IDS: CharacterId[] = [
-  'shrek',
-  'fiona',
-  'burro',
-  'gato',
-  'farquaad',
-  'dragona',
-  'pinocho',
-  'principe',
-  'hada',
-  'lobo',
-  'cerditos',
-  'jengibre',
-];
+export const TRANSMEDIA_CAST_IDS: CharacterId[] = TRANSMEDIA_CHARACTER_IDS;
 
-export const ALL_CHARACTER_METADATA: Record<CharacterId, CharacterCardMeta> = {
-  narrador: {
-    id: 'narrador',
-    name: 'Narrador',
-    role: 'Voz del cuento',
-    initials: 'NA',
-    badgeColor: '#92400e',
-    portraitKey: 'introScene',
-  },
-  shrek: {
-    id: 'shrek',
-    name: 'Shrek',
-    role: 'Ogro del pantano',
-    initials: 'SH',
-    badgeColor: '#4d7c0f',
-    portraitKey: 'shrekMain',
-  },
-  fiona: {
-    id: 'fiona',
-    name: 'Fiona',
-    role: 'Princesa valiente',
-    initials: 'FI',
-    badgeColor: '#15803d',
-    portraitKey: 'fiona',
-  },
-  burro: {
-    id: 'burro',
-    name: 'Burro',
-    role: 'Amigo entusiasta',
-    initials: 'BU',
-    badgeColor: '#78716c',
-    portraitKey: 'burro',
-  },
-  gato: {
-    id: 'gato',
-    name: 'Gato con Botas',
-    role: 'Espadachín galante',
-    initials: 'GA',
-    badgeColor: '#c2410c',
-    portraitKey: 'gato',
-  },
-  farquaad: {
-    id: 'farquaad',
-    name: 'Lord Farquaad',
-    role: 'Gobernante de Duloc',
-    initials: 'LF',
-    badgeColor: '#991b1b',
-    portraitKey: 'principe',
-  },
-  dragona: {
-    id: 'dragona',
-    name: 'Dragona',
-    role: 'Guardiana incomprendida',
-    initials: 'DR',
-    badgeColor: '#be185d',
-    portraitKey: 'introScene',
-  },
-  pinocho: {
-    id: 'pinocho',
-    name: 'Pinocho',
-    role: 'Marioneta sincera',
-    initials: 'PI',
-    badgeColor: '#0369a1',
-    portraitKey: 'jengiAlt',
-  },
-  principe: {
-    id: 'principe',
-    name: 'Príncipe Encantador',
-    role: 'Galán vanidoso',
-    initials: 'PE',
-    badgeColor: '#b45309',
-    portraitKey: 'principe',
-  },
-  hada: {
-    id: 'hada',
-    name: 'Hada Madrina',
-    role: 'Dama calculadora',
-    initials: 'HM',
-    badgeColor: '#7e22ce',
-    portraitKey: 'hada',
-  },
-  lobo: {
-    id: 'lobo',
-    name: 'Lobo Feroz',
-    role: 'Criatura tranquila',
-    initials: 'LO',
-    badgeColor: '#334155',
-    portraitKey: 'shrek2',
-  },
-  cerditos: {
-    id: 'cerditos',
-    name: 'Tres Cerditos',
-    role: 'Trío solidario',
-    initials: '3C',
-    badgeColor: '#db2777',
-    portraitKey: 'bebes',
-  },
-  jengibre: {
-    id: 'jengibre',
-    name: 'Jengibre (Jengi)',
-    role: 'Galleta valiente',
-    initials: 'JE',
-    badgeColor: '#a16207',
-    portraitKey: 'jengi',
-  },
-};
+export const ALL_CHARACTER_METADATA: Record<CharacterId, CharacterCardMeta> = Object.fromEntries(
+  (Object.keys(CHARACTER_REGISTRY) as CharacterId[]).map((cid) => {
+    const entry = CHARACTER_REGISTRY[cid];
+    return [
+      cid,
+      {
+        id: entry.id,
+        internalName: entry.internalName,
+        name: entry.displayName,
+        role: entry.role,
+        initials: entry.initials,
+        badgeColor: entry.badgeColor,
+        portraitKey: entry.id,
+        imageUrl: entry.imageUrl,
+        altText: entry.altText,
+        description: entry.description,
+      },
+    ];
+  }),
+) as Record<CharacterId, CharacterCardMeta>;
 
 export const VOICE_PROFILES_REGISTRY: Record<CharacterId, VoiceProfile> = {
   narrador: {

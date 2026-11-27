@@ -20,16 +20,18 @@ import {
   Mic,
   Palette,
   Radio,
+  RotateCcw,
   Share2,
   Sparkles,
   Wand2,
+  XCircle,
 } from 'lucide-react';
 import { audioService } from '../audio/audioService';
-import { PROVIDED_SHREK_IMAGES } from '../data/defaultStoryData';
 import {
-  ALL_CHARACTER_METADATA,
-  TRANSMEDIA_CAST_IDS,
-} from '../data/voiceProfiles';
+  CHARACTER_REGISTRY,
+  TRANSMEDIA_CHARACTER_IDS,
+} from '../data/characterRegistry';
+import { PROVIDED_SHREK_IMAGES } from '../data/defaultStoryData';
 import {
   DRIVE_FOLDER_URL,
   DriveExistingFile,
@@ -61,6 +63,12 @@ import {
   generateRadioScriptPdfBlob,
 } from '../utils/fileExport';
 import { renderBannerToPngDataUrl, renderPosterToPngDataUrl } from '../utils/posterRenderer';
+import {
+  postJsonWithRetry,
+  validatePosterArtifactResponse,
+  validateRadioArtifactResponse,
+  validateTitlesResponse,
+} from '../utils/safeApiClient';
 import {
   PADLET_SHARE_URL,
   countRadioScriptWords,
@@ -258,12 +266,14 @@ export const Station4TransmediaSlideDeck: React.FC<Station4TransmediaSlideDeckPr
   const [customTitle, setCustomTitle] = useState<string>('');
   const [titleSuggestions, setTitleSuggestions] = useState<string[]>([]);
   const [titlesLoading, setTitlesLoading] = useState(false);
+  const [failedCharImages, setFailedCharImages] = useState<Record<string, boolean>>({});
 
   // Activity 1: Cuña Radial state
   const [narrativeStyle, setNarrativeStyle] = useState<NarrativeStyleType>(
     () => radioArtifact?.narrativeStyle || 'humor_critico',
   );
   const [radioLoading, setRadioLoading] = useState(false);
+  const [radioStage, setRadioStage] = useState<string>('');
   const [radioError, setRadioError] = useState<string | null>(null);
   const [radioPlaying, setRadioPlaying] = useState(false);
   const [radioCopied, setRadioCopied] = useState(false);
@@ -296,11 +306,21 @@ export const Station4TransmediaSlideDeck: React.FC<Station4TransmediaSlideDeckPr
     () => posterArtifact?.palette || PALETTE_PRESETS[0].palette,
   );
   const [posterLoading, setPosterLoading] = useState(false);
+  const [posterStage, setPosterStage] = useState<string>('');
   const [posterError, setPosterError] = useState<string | null>(null);
   const [posterStatus, setPosterStatus] = useState<ArtifactStatus>(
     posterArtifact ? 'generated' : 'idle',
   );
+  const [showCreativeAnalysis, setShowCreativeAnalysis] = useState(true);
   const renderSeqRef = useRef(0);
+
+  // Independent AbortControllers + duplicate-submission locks per flow
+  const titlesAbortRef = useRef<AbortController | null>(null);
+  const radioAbortRef = useRef<AbortController | null>(null);
+  const posterAbortRef = useRef<AbortController | null>(null);
+  const titlesInFlightRef = useRef(false);
+  const radioInFlightRef = useRef(false);
+  const posterInFlightRef = useRef(false);
 
   // Optional Google Drive state
   const [driveUser, setDriveUser] = useState<User | null>(null);
@@ -324,6 +344,14 @@ export const Station4TransmediaSlideDeck: React.FC<Station4TransmediaSlideDeckPr
     return unsub;
   }, []);
 
+  useEffect(() => {
+    return () => {
+      titlesAbortRef.current?.abort();
+      radioAbortRef.current?.abort();
+      posterAbortRef.current?.abort();
+    };
+  }, []);
+
   const filePrefix = useMemo(() => sanitizeProductFilenamePrefix(groupId), [groupId]);
 
   const radioWordCount = useMemo(
@@ -333,11 +361,22 @@ export const Station4TransmediaSlideDeck: React.FC<Station4TransmediaSlideDeckPr
 
   const toggleCharacter = (cid: CharacterId) => {
     setSelectedChars((prev) => {
+      let next: CharacterId[];
       if (prev.includes(cid)) {
         if (prev.length === 1) return prev;
-        return prev.filter((item) => item !== cid);
+        next = prev.filter((item) => item !== cid);
+      } else {
+        next = [...prev, cid].slice(0, 4);
       }
-      return [...prev, cid].slice(0, 4);
+      if (activityView === 'banner' && posterArtifact) {
+        void reRenderBannerArtifact({
+          ...posterArtifact,
+          characters: next,
+          aspectMode: 'banner',
+          groupId: groupId.trim() || posterArtifact.groupId,
+        });
+      }
+      return next;
     });
   };
 
@@ -351,49 +390,78 @@ export const Station4TransmediaSlideDeck: React.FC<Station4TransmediaSlideDeckPr
   };
 
   const handleSuggestTitles = async () => {
+    if (titlesInFlightRef.current) return;
     const activeSetErr = activityView === 'radio' ? setRadioError : setPosterError;
     const trimmedGroup = validateGroupBeforeAction(activeSetErr);
     if (!trimmedGroup) return;
 
+    titlesAbortRef.current?.abort();
+    const controller = new AbortController();
+    titlesAbortRef.current = controller;
+    titlesInFlightRef.current = true;
     setTitlesLoading(true);
     activeSetErr(null);
+
     try {
-      const res = await fetch('/api/transmedia/titles', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const result = await postJsonWithRetry(
+        '/api/transmedia/titles',
+        {
           groupId: trimmedGroup,
           productType: activityView === 'radio' ? 'radio' : 'poster',
           stereotype,
           characters: selectedChars,
           studentIdeas,
-        }),
-      });
-      const data = (await res.json()) as { titles?: string[]; error?: string };
-      if (!res.ok) {
-        throw new Error(data.error || 'No se pudieron sugerir títulos.');
+        },
+        {
+          validator: (raw) => {
+            const v = validateTitlesResponse(raw);
+            return v.ok ? { ok: true, data: v.titles } : { ok: false, reason: v.reason };
+          },
+          timeoutMs: 25_000,
+          maxRetries: 2,
+          signal: controller.signal,
+        },
+      );
+      if (!result.ok) {
+        if (result.code !== 'ABORTED') {
+          activeSetErr(result.userMessage);
+        }
+        return;
       }
-      setTitleSuggestions(Array.isArray(data.titles) ? data.titles : []);
-    } catch (err) {
-      activeSetErr(err instanceof Error ? err.message : 'Error sugiriendo títulos.');
+      setTitleSuggestions(result.data);
     } finally {
+      titlesInFlightRef.current = false;
       setTitlesLoading(false);
     }
   };
 
   // --- ACTIVITY 1: CUÑA RADIAL HANDLERS ---
+  const handleCancelRadio = () => {
+    radioAbortRef.current?.abort();
+    radioInFlightRef.current = false;
+    setRadioLoading(false);
+    setRadioStage('');
+  };
+
   const handleGenerateRadio = async () => {
+    if (radioInFlightRef.current) return;
     const trimmedGroup = validateGroupBeforeAction(setRadioError);
     if (!trimmedGroup) return;
+
+    radioAbortRef.current?.abort();
+    const controller = new AbortController();
+    radioAbortRef.current = controller;
+    radioInFlightRef.current = true;
+
     setRadioLoading(true);
+    setRadioStage('Analizando tu idea y redactando el guion radial...');
     setRadioError(null);
     setWavNotice(null);
 
     try {
-      const res = await fetch('/api/transmedia/radio', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const result = await postJsonWithRetry(
+        '/api/transmedia/radio',
+        {
           groupId: trimmedGroup,
           stereotype,
           characters: selectedChars,
@@ -401,25 +469,36 @@ export const Station4TransmediaSlideDeck: React.FC<Station4TransmediaSlideDeckPr
           studentIdeas,
           customTitle,
           narrativeStyle,
-        }),
-      });
-      const data = (await res.json()) as TransmediaRadioArtifact & { error?: string };
-      if (!res.ok) {
-        throw new Error(data.error || 'No se pudo generar la cuña radial.');
+        },
+        {
+          validator: validateRadioArtifactResponse,
+          timeoutMs: 42_000,
+          maxRetries: 1,
+          signal: controller.signal,
+          onStageChange: (msg) => setRadioStage(msg),
+        },
+      );
+
+      if (!result.ok) {
+        if (result.code !== 'ABORTED') {
+          setRadioStatus('error');
+          setRadioError(result.userMessage);
+        }
+        return;
       }
+
       onUpdateRadioArtifact({
-        ...data,
+        ...result.data,
         groupId: trimmedGroup,
         studentIdeas,
         narrativeStyle,
-        wordCount: countRadioScriptWords(data.lines),
+        wordCount: countRadioScriptWords(result.data.lines),
       });
       setRadioStatus('generated');
-    } catch (err) {
-      setRadioStatus('error');
-      setRadioError(err instanceof Error ? err.message : 'Error generando la cuña radial.');
     } finally {
+      radioInFlightRef.current = false;
       setRadioLoading(false);
+      setRadioStage('');
     }
   };
 
@@ -527,7 +606,6 @@ export const Station4TransmediaSlideDeck: React.FC<Station4TransmediaSlideDeckPr
   // --- ACTIVITY 2: PIEZA PUBLICITARIA TIPO BANNER HANDLERS ---
   const reRenderBannerArtifact = async (updated: TransmediaPosterArtifact) => {
     const seq = ++renderSeqRef.current;
-    // Fast immediate preview with fallback vectors, then upgrade with composited Shrek photos/bg
     const immediateUrl = renderPosterToPngDataUrl(updated);
     onUpdatePosterArtifact({ ...updated, pngDataUrl: immediateUrl });
     const fullUrl = await renderBannerToPngDataUrl(updated);
@@ -536,17 +614,31 @@ export const Station4TransmediaSlideDeck: React.FC<Station4TransmediaSlideDeckPr
     }
   };
 
+  const handleCancelBanner = () => {
+    posterAbortRef.current?.abort();
+    posterInFlightRef.current = false;
+    setPosterLoading(false);
+    setPosterStage('');
+  };
+
   const handleGenerateBanner = async () => {
+    if (posterInFlightRef.current) return;
     const trimmedGroup = validateGroupBeforeAction(setPosterError);
     if (!trimmedGroup) return;
+
+    posterAbortRef.current?.abort();
+    const controller = new AbortController();
+    posterAbortRef.current = controller;
+    posterInFlightRef.current = true;
+
     setPosterLoading(true);
+    setPosterStage('Analizando tu propuesta creativa y redactando los textos del banner...');
     setPosterError(null);
 
     try {
-      const res = await fetch('/api/transmedia/poster', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const result = await postJsonWithRetry(
+        '/api/transmedia/poster',
+        {
           groupId: trimmedGroup,
           stereotype,
           characters: selectedChars,
@@ -554,6 +646,7 @@ export const Station4TransmediaSlideDeck: React.FC<Station4TransmediaSlideDeckPr
           studentIdeas,
           customTitle,
           colorScheme: palette,
+          respectStudentPalette: true,
           graphicStyle,
           layoutStyle,
           characterPlacement,
@@ -561,34 +654,45 @@ export const Station4TransmediaSlideDeck: React.FC<Station4TransmediaSlideDeckPr
           motif,
           backgroundImageUrl,
           aspectMode: 'banner',
-        }),
-      });
-      const data = (await res.json()) as TransmediaPosterArtifact & { error?: string };
-      if (!res.ok) {
-        throw new Error(data.error || 'No se pudo generar la pieza publicitaria.');
+        },
+        {
+          validator: validatePosterArtifactResponse,
+          timeoutMs: 42_000,
+          maxRetries: 1,
+          signal: controller.signal,
+          onStageChange: (msg) => setPosterStage(msg),
+        },
+      );
+
+      if (!result.ok) {
+        if (result.code !== 'ABORTED') {
+          setPosterStatus('error');
+          setPosterError(result.userMessage);
+        }
+        return;
       }
+
+      setPosterStage('Componiendo tu banner publicitario en alta resolución...');
       const nextArtifact: TransmediaPosterArtifact = {
-        ...data,
+        ...result.data,
         groupId: trimmedGroup,
+        characters: selectedChars,
         studentIdeas,
         graphicStyle,
         layoutStyle,
         characterPlacement,
         typography,
-        motif,
+        motif: result.data.motif || motif,
         backgroundImageUrl,
         aspectMode: 'banner',
         palette,
       };
       await reRenderBannerArtifact(nextArtifact);
       setPosterStatus('generated');
-    } catch (err) {
-      setPosterStatus('error');
-      setPosterError(
-        err instanceof Error ? err.message : 'Error generando la pieza publicitaria.',
-      );
     } finally {
+      posterInFlightRef.current = false;
       setPosterLoading(false);
+      setPosterStage('');
     }
   };
 
@@ -1008,10 +1112,10 @@ export const Station4TransmediaSlideDeck: React.FC<Station4TransmediaSlideDeckPr
                   data-testid={`stereotype-option-${opt.id}`}
                   aria-pressed={isSelected}
                   onClick={() => setStereotype(opt.id)}
-                  className={`p-2 rounded-lg border text-left cursor-pointer transition ${
+                  className={`p-2 rounded-lg border text-left cursor-pointer transition-colors duration-75 ${
                     isSelected
                       ? 'bg-[#b77c1f] text-white border-[#ffe49e] shadow-sm'
-                      : 'bg-white/85 dark:bg-white/10 border-[#8e6a3a]/35 hover:bg-white'
+                      : 'bg-white/85 dark:bg-white/10 text-[#2b1c0e] dark:text-amber-100 border-[#8e6a3a]/35 hover:bg-white'
                   }`}
                 >
                   <span className="block text-xs font-bold">{opt.label}</span>
@@ -1028,50 +1132,90 @@ export const Station4TransmediaSlideDeck: React.FC<Station4TransmediaSlideDeckPr
           </div>
         </div>
 
-        {/* 2. Multi-character Selector */}
+        {/* 2. Multi-character Selector (Centralized CHARACTER_REGISTRY) */}
         <div className="space-y-1.5">
           <span className="text-[11px] font-bold uppercase text-[#5a3b18] dark:text-amber-200 block">
             2. Selección de personajes ({selectedChars.length}/4 seleccionados)
           </span>
-          <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5 max-h-44 overflow-y-auto pr-0.5">
-            {TRANSMEDIA_CAST_IDS.map((cid) => {
-              const meta = ALL_CHARACTER_METADATA[cid];
+          <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
+            {TRANSMEDIA_CHARACTER_IDS.map((cid) => {
+              const entry = CHARACTER_REGISTRY[cid];
               const active = selectedChars.includes(cid);
-              const imgSrc =
-                PROVIDED_SHREK_IMAGES[meta.portraitKey as keyof typeof PROVIDED_SHREK_IMAGES] ||
-                '';
+              const showFallback = !entry.imageUrl || Boolean(failedCharImages[cid]);
               return (
                 <button
                   key={cid}
                   type="button"
                   data-testid={`char-card-${cid}`}
+                  data-character-id={entry.id}
+                  data-internal-name={entry.internalName}
                   aria-pressed={active}
+                  title={`${entry.displayName} · ${entry.role}: ${entry.description}`}
                   onClick={() => toggleCharacter(cid)}
-                  className={`flex flex-col items-center gap-1 p-1.5 rounded-lg border text-center cursor-pointer transition ${
+                  className={`flex flex-col items-center gap-1 p-1.5 rounded-lg border text-center cursor-pointer transition-colors duration-75 ${
                     active
                       ? 'bg-[#2e5d3a] text-white border-emerald-300 shadow-sm'
-                      : 'bg-white/80 dark:bg-black/35 border-[#8e6a3a]/30 hover:bg-white'
+                      : 'bg-white/85 dark:bg-black/35 text-[#2b1c0e] dark:text-amber-100 border-[#8e6a3a]/30 hover:bg-white'
                   }`}
                 >
                   <div
-                    className="w-9 h-9 rounded-md overflow-hidden flex items-center justify-center text-[11px] font-bold text-white shrink-0 border border-white/25"
-                    style={{ backgroundColor: meta.badgeColor }}
+                    className="w-10 h-10 rounded-md overflow-hidden flex items-center justify-center text-[11px] font-bold text-white shrink-0 border border-white/25"
+                    style={{ backgroundColor: entry.badgeColor }}
                   >
-                    {imgSrc ? (
+                    {!showFallback ? (
                       <img
-                        src={imgSrc}
-                        alt={meta.name}
+                        src={entry.imageUrl}
+                        alt={entry.altText}
+                        referrerPolicy="no-referrer"
+                        onError={() =>
+                          setFailedCharImages((prev) => ({ ...prev, [cid]: true }))
+                        }
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <span>{entry.initials}</span>
+                    )}
+                  </div>
+                  <span className="text-[10px] font-bold leading-tight line-clamp-1">
+                    {entry.displayName}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Active cast verification strip */}
+          <div
+            data-testid="selected-characters-preview"
+            className="flex flex-wrap items-center gap-1.5 pt-1"
+          >
+            {selectedChars.map((cid) => {
+              const entry = CHARACTER_REGISTRY[cid];
+              const showFallback = !entry.imageUrl || Boolean(failedCharImages[cid]);
+              return (
+                <div
+                  key={cid}
+                  className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-[#2e5d3a]/12 dark:bg-emerald-950/40 border border-[#2e5d3a]/30 text-[10.5px]"
+                >
+                  <span
+                    className="w-4 h-4 rounded-sm overflow-hidden inline-flex items-center justify-center text-[8px] font-bold text-white shrink-0"
+                    style={{ backgroundColor: entry.badgeColor }}
+                  >
+                    {!showFallback ? (
+                      <img
+                        src={entry.imageUrl}
+                        alt={entry.altText}
                         referrerPolicy="no-referrer"
                         className="w-full h-full object-cover"
                       />
                     ) : (
-                      <span>{meta.initials}</span>
+                      entry.initials
                     )}
-                  </div>
-                  <span className="text-[10px] font-bold leading-tight line-clamp-1">
-                    {meta.name}
                   </span>
-                </button>
+                  <span className="font-bold text-[#21472b] dark:text-emerald-200">
+                    {entry.displayName}
+                  </span>
+                </div>
               );
             })}
           </div>
@@ -1174,34 +1318,67 @@ export const Station4TransmediaSlideDeck: React.FC<Station4TransmediaSlideDeckPr
             </div>
           </div>
 
-          <button
-            type="button"
-            data-testid="btn-generate-radio"
-            disabled={radioLoading}
-            onClick={handleGenerateRadio}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold text-white bg-[#2e5d3a] hover:bg-[#387147] disabled:opacity-60 cursor-pointer shadow"
-          >
-            {radioLoading ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-            ) : (
-              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              data-testid="btn-generate-radio"
+              disabled={radioLoading}
+              onClick={() => void handleGenerateRadio()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold text-white bg-[#2e5d3a] hover:bg-[#387147] disabled:opacity-60 cursor-pointer shadow"
+            >
+              {radioLoading ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              <span>
+                {radioLoading
+                  ? 'Creando cuña radial profesional...'
+                  : radioArtifact
+                    ? 'Regenerar cuña radial'
+                    : 'Generar cuña radial con Gemini'}
+              </span>
+            </button>
+
+            {radioLoading && (
+              <button
+                type="button"
+                data-testid="btn-cancel-radio"
+                onClick={handleCancelRadio}
+                className="inline-flex items-center gap-1 px-3 py-2 rounded-lg text-xs font-semibold bg-black/10 dark:bg-white/10 hover:bg-black/15 cursor-pointer"
+              >
+                <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Cancelar</span>
+              </button>
             )}
-            <span>
-              {radioLoading
-                ? 'Generando guion (30–70 palabras)...'
-                : radioArtifact
-                  ? 'Regenerar cuña radial'
-                  : 'Generar cuña radial con Gemini'}
-            </span>
-          </button>
+          </div>
+
+          {radioLoading && radioStage && (
+            <p
+              data-testid="radio-loading-stage"
+              className="text-[11px] font-medium text-[#21472b] dark:text-emerald-300"
+            >
+              {radioStage}
+            </p>
+          )}
 
           {radioError && (
-            <p
+            <div
               role="alert"
-              className="text-xs font-medium px-3 py-2 rounded-lg bg-rose-700/15 text-rose-900 dark:text-rose-200 border border-rose-600/30"
+              data-testid="radio-error-alert"
+              className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium px-3 py-2.5 rounded-lg bg-rose-700/15 text-rose-950 dark:text-rose-200 border border-rose-600/35"
             >
-              {radioError}
-            </p>
+              <span>{radioError}</span>
+              <button
+                type="button"
+                data-testid="btn-retry-radio"
+                onClick={() => void handleGenerateRadio()}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold bg-rose-700 text-white hover:bg-rose-800 cursor-pointer shrink-0"
+              >
+                <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                <span>Reintentar</span>
+              </button>
+            </div>
           )}
 
           {radioArtifact && (
@@ -1210,13 +1387,42 @@ export const Station4TransmediaSlideDeck: React.FC<Station4TransmediaSlideDeckPr
               className="p-3.5 rounded-xl bg-[#fbf2dd] dark:bg-black/45 border border-[#8e6a3a]/45 space-y-3"
             >
               <div className="space-y-1.5">
-                <input
-                  type="text"
-                  aria-label="Título editable de la cuña radial"
-                  value={radioArtifact.title}
-                  onChange={(e) => updateRadioField({ title: e.target.value })}
-                  className="w-full px-2.5 py-1.5 rounded-md border border-[#8e6a3a]/35 bg-white/85 dark:bg-black/30 font-display text-sm font-bold"
-                />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <label className="block space-y-0.5">
+                    <span className="text-[10px] font-bold uppercase text-[#6f4f28] dark:text-amber-300">
+                      Título de la cuña radial
+                    </span>
+                    <input
+                      type="text"
+                      aria-label="Título editable de la cuña radial"
+                      value={radioArtifact.title}
+                      onChange={(e) => updateRadioField({ title: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-md border border-[#8e6a3a]/35 bg-white/85 dark:bg-black/30 font-display text-sm font-bold"
+                    />
+                  </label>
+                  <label className="block space-y-0.5">
+                    <span className="text-[10px] font-bold uppercase text-[#6f4f28] dark:text-amber-300">
+                      Campaña
+                    </span>
+                    <input
+                      type="text"
+                      aria-label="Nombre de campaña"
+                      value={radioArtifact.campaignName || ''}
+                      onChange={(e) => updateRadioField({ campaignName: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-md border border-[#8e6a3a]/35 bg-white/85 dark:bg-black/30 text-xs font-semibold"
+                    />
+                  </label>
+                </div>
+
+                {radioArtifact.communicativeGoal && (
+                  <p className="text-[11px] px-2.5 py-1.5 rounded-md bg-white/60 dark:bg-white/5 border border-[#8e6a3a]/20 text-[#463119] dark:text-amber-100/90">
+                    <strong className="text-[#21472b] dark:text-emerald-300">
+                      Objetivo comunicativo:
+                    </strong>{' '}
+                    {radioArtifact.communicativeGoal}
+                  </p>
+                )}
+
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                   <span className="font-semibold text-[#6f4f28] dark:text-amber-300/90">
                     Duración estimada: {radioArtifact.durationHint || '25 a 30 segundos'}
@@ -1235,7 +1441,7 @@ export const Station4TransmediaSlideDeck: React.FC<Station4TransmediaSlideDeckPr
               </div>
 
               {/* Organized Script by Speaker */}
-              <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+              <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
                 {radioArtifact.lines.map((line, idx) => (
                   <div
                     key={idx}
@@ -1255,20 +1461,29 @@ export const Station4TransmediaSlideDeck: React.FC<Station4TransmediaSlideDeckPr
                       onChange={(e) => updateRadioLineText(idx, e.target.value)}
                       className="w-full px-2 py-1 rounded border border-[#8e6a3a]/25 bg-white dark:bg-black/30 text-xs"
                     />
+                    {line.pauseNote && (
+                      <p className="text-[10px] text-[#5a3b18]/85 dark:text-amber-200/80 italic">
+                        Pausa / ritmo: {line.pauseNote}
+                      </p>
+                    )}
                   </div>
                 ))}
               </div>
 
-              {/* Production & Montage Support */}
-              <div className="p-2.5 rounded-lg bg-white/65 dark:bg-black/30 border border-[#8e6a3a]/25 space-y-1.5 text-[11px]">
-                {radioArtifact.musicSuggestion && (
-                  <p>
-                    <strong className="text-[#5a3b18] dark:text-amber-300">
-                      Música de fondo sugerida:
-                    </strong>{' '}
-                    {radioArtifact.musicSuggestion}
-                  </p>
-                )}
+              {/* Editable Production & Montage Support */}
+              <div className="p-2.5 rounded-lg bg-white/65 dark:bg-black/30 border border-[#8e6a3a]/25 space-y-2 text-[11px]">
+                <label className="block space-y-0.5">
+                  <span className="font-bold text-[#5a3b18] dark:text-amber-300">
+                    Música de fondo sugerida:
+                  </span>
+                  <input
+                    type="text"
+                    value={radioArtifact.musicSuggestion || ''}
+                    onChange={(e) => updateRadioField({ musicSuggestion: e.target.value })}
+                    className="w-full px-2 py-1 rounded border border-[#8e6a3a]/25 bg-white/90 dark:bg-black/30 text-[11px]"
+                  />
+                </label>
+
                 {radioArtifact.sfxCues && radioArtifact.sfxCues.length > 0 && (
                   <p>
                     <strong className="text-[#5a3b18] dark:text-amber-300">
@@ -1277,27 +1492,44 @@ export const Station4TransmediaSlideDeck: React.FC<Station4TransmediaSlideDeckPr
                     {radioArtifact.sfxCues.join(' · ')}
                   </p>
                 )}
-                {radioArtifact.montageNotes && (
-                  <p data-testid="radio-montage-notes">
-                    <strong className="text-[#21472b] dark:text-emerald-300">
-                      Indicaciones para el montaje:
-                    </strong>{' '}
-                    {radioArtifact.montageNotes}
-                  </p>
-                )}
+
+                <label className="block space-y-0.5" data-testid="radio-montage-notes">
+                  <span className="font-bold text-[#21472b] dark:text-emerald-300">
+                    Indicaciones para el montaje:
+                  </span>
+                  <textarea
+                    rows={2}
+                    value={radioArtifact.montageNotes || ''}
+                    onChange={(e) => updateRadioField({ montageNotes: e.target.value })}
+                    className="w-full px-2 py-1 rounded border border-[#8e6a3a]/25 bg-white/90 dark:bg-black/30 text-[11px]"
+                  />
+                </label>
               </div>
 
-              <label className="block space-y-0.5">
-                <span className="text-[10px] font-bold uppercase text-[#6f4f28] dark:text-amber-300">
-                  Lema / cierre editable
-                </span>
-                <input
-                  type="text"
-                  value={radioArtifact.slogan}
-                  onChange={(e) => updateRadioField({ slogan: e.target.value })}
-                  className="w-full px-2 py-1 rounded border border-[#8e6a3a]/35 bg-white/85 dark:bg-black/30 text-xs font-semibold"
-                />
-              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <label className="block space-y-0.5">
+                  <span className="text-[10px] font-bold uppercase text-[#6f4f28] dark:text-amber-300">
+                    Lema / cierre editable
+                  </span>
+                  <input
+                    type="text"
+                    value={radioArtifact.slogan}
+                    onChange={(e) => updateRadioField({ slogan: e.target.value })}
+                    className="w-full px-2 py-1 rounded border border-[#8e6a3a]/35 bg-white/85 dark:bg-black/30 text-xs font-semibold"
+                  />
+                </label>
+                <label className="block space-y-0.5">
+                  <span className="text-[10px] font-bold uppercase text-[#6f4f28] dark:text-amber-300">
+                    Llamado final a la reflexión
+                  </span>
+                  <input
+                    type="text"
+                    value={radioArtifact.reflectionCall || ''}
+                    onChange={(e) => updateRadioField({ reflectionCall: e.target.value })}
+                    className="w-full px-2 py-1 rounded border border-[#8e6a3a]/35 bg-white/85 dark:bg-black/30 text-xs"
+                  />
+                </label>
+              </div>
 
               {/* Action Buttons */}
               <div className="flex flex-wrap items-center gap-1.5 pt-1">
@@ -1416,10 +1648,10 @@ export const Station4TransmediaSlideDeck: React.FC<Station4TransmediaSlideDeckPr
                         setBackgroundImageUrl(bg.url);
                         if (posterArtifact) updateBannerLive({ backgroundImageUrl: bg.url });
                       }}
-                      className={`p-1 rounded-lg border text-center cursor-pointer transition ${
+                      className={`p-1 rounded-lg border text-center cursor-pointer transition-colors duration-75 ${
                         active
                           ? 'bg-[#2e5d3a] text-white border-emerald-300 shadow-sm'
-                          : 'bg-white/80 dark:bg-black/30 border-[#8e6a3a]/30 hover:bg-white'
+                          : 'bg-white/85 dark:bg-black/30 text-[#2b1c0e] dark:text-amber-100 border-[#8e6a3a]/30 hover:bg-white'
                       }`}
                     >
                       <div className="w-full h-10 rounded overflow-hidden bg-gradient-to-br from-[#23452c] to-[#122015] flex items-center justify-center">
@@ -1603,34 +1835,67 @@ export const Station4TransmediaSlideDeck: React.FC<Station4TransmediaSlideDeckPr
             </div>
           </div>
 
-          <button
-            type="button"
-            data-testid="btn-generate-poster"
-            disabled={posterLoading}
-            onClick={() => void handleGenerateBanner()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold text-white bg-[#2e5d3a] hover:bg-[#387147] disabled:opacity-60 cursor-pointer shadow"
-          >
-            {posterLoading ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-            ) : (
-              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              data-testid="btn-generate-poster"
+              disabled={posterLoading}
+              onClick={() => void handleGenerateBanner()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold text-white bg-[#2e5d3a] hover:bg-[#387147] disabled:opacity-60 cursor-pointer shadow"
+            >
+              {posterLoading ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              <span>
+                {posterLoading
+                  ? 'Diseñando pieza publicitaria...'
+                  : posterArtifact
+                    ? 'Regenerar pieza publicitaria'
+                    : 'Generar banner con Gemini'}
+              </span>
+            </button>
+
+            {posterLoading && (
+              <button
+                type="button"
+                data-testid="btn-cancel-poster"
+                onClick={handleCancelBanner}
+                className="inline-flex items-center gap-1 px-3 py-2 rounded-lg text-xs font-semibold bg-black/10 dark:bg-white/10 hover:bg-black/15 cursor-pointer"
+              >
+                <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Cancelar</span>
+              </button>
             )}
-            <span>
-              {posterLoading
-                ? 'Diseñando pieza publicitaria...'
-                : posterArtifact
-                  ? 'Regenerar pieza publicitaria'
-                  : 'Generar banner con Gemini'}
-            </span>
-          </button>
+          </div>
+
+          {posterLoading && posterStage && (
+            <p
+              data-testid="poster-loading-stage"
+              className="text-[11px] font-medium text-[#21472b] dark:text-emerald-300"
+            >
+              {posterStage}
+            </p>
+          )}
 
           {posterError && (
-            <p
+            <div
               role="alert"
-              className="text-xs font-medium px-3 py-2 rounded-lg bg-rose-700/15 text-rose-900 dark:text-rose-200 border border-rose-600/30"
+              data-testid="poster-error-alert"
+              className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium px-3 py-2.5 rounded-lg bg-rose-700/15 text-rose-950 dark:text-rose-200 border border-rose-600/35"
             >
-              {posterError}
-            </p>
+              <span>{posterError}</span>
+              <button
+                type="button"
+                data-testid="btn-retry-poster"
+                onClick={() => void handleGenerateBanner()}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold bg-rose-700 text-white hover:bg-rose-800 cursor-pointer shrink-0"
+              >
+                <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                <span>Reintentar</span>
+              </button>
+            </div>
           )}
 
           {posterArtifact && (
@@ -1645,32 +1910,139 @@ export const Station4TransmediaSlideDeck: React.FC<Station4TransmediaSlideDeckPr
                 </div>
               )}
 
+              {/* Creative Direction & Analysis summary */}
+              {(posterArtifact.creativeAnalysis ||
+                posterArtifact.visualComposition ||
+                posterArtifact.designNotes) && (
+                <div className="rounded-lg bg-[#fbf2dd]/80 dark:bg-black/35 border border-[#8e6a3a]/35 p-2.5 space-y-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowCreativeAnalysis((v) => !v)}
+                    className="w-full flex items-center justify-between text-[11px] font-bold text-[#5a3b18] dark:text-amber-200 cursor-pointer"
+                  >
+                    <span>Dirección creativa y análisis de la propuesta</span>
+                    <span>{showCreativeAnalysis ? 'Ocultar' : 'Ver detalles'}</span>
+                  </button>
+                  {showCreativeAnalysis && (
+                    <div className="space-y-1 text-[11px] text-[#3b2714] dark:text-amber-100/85 pt-1 border-t border-[#8e6a3a]/20">
+                      {posterArtifact.creativeAnalysis && (
+                        <>
+                          <p>
+                            <strong>Intención comunicativa:</strong>{' '}
+                            {posterArtifact.creativeAnalysis.communicativeIntent}
+                          </p>
+                          <p>
+                            <strong>Prejuicio cuestionado:</strong>{' '}
+                            {posterArtifact.creativeAnalysis.questionedPrejudice}
+                          </p>
+                          <p>
+                            <strong>Público y emoción buscada:</strong>{' '}
+                            {posterArtifact.creativeAnalysis.targetAudience} ·{' '}
+                            {posterArtifact.creativeAnalysis.intendedEmotion}
+                          </p>
+                        </>
+                      )}
+                      {posterArtifact.visualComposition && (
+                        <p>
+                          <strong>Composición visual:</strong>{' '}
+                          {posterArtifact.visualComposition}
+                        </p>
+                      )}
+                      {posterArtifact.designNotes && (
+                        <p>
+                          <strong>Notas de diseño y contraste:</strong>{' '}
+                          {posterArtifact.designNotes}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Live editable banner copy */}
               <div className="p-2.5 rounded-lg bg-white/80 dark:bg-black/35 border border-[#8e6a3a]/30 space-y-2">
                 <span className="text-[10px] font-bold uppercase text-[#6f4f28] dark:text-amber-300 block">
-                  Edición directa del banner (actualiza el diseño al instante)
+                  Edición directa del banner (actualiza la imagen al instante)
                 </span>
-                <input
-                  type="text"
-                  aria-label="Titular del banner"
-                  value={posterArtifact.headline}
-                  onChange={(e) => updateBannerLive({ headline: e.target.value })}
-                  className="w-full px-2 py-1 rounded border border-[#8e6a3a]/35 bg-white dark:bg-black/35 text-xs font-bold"
-                />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                  <input
+                    type="text"
+                    aria-label="Titular del banner"
+                    placeholder="Titular principal"
+                    value={posterArtifact.headline}
+                    onChange={(e) => updateBannerLive({ headline: e.target.value })}
+                    className="w-full px-2 py-1 rounded border border-[#8e6a3a]/35 bg-white dark:bg-black/35 text-xs font-bold"
+                  />
+                  <input
+                    type="text"
+                    aria-label="Nombre de campaña del banner"
+                    placeholder="Nombre de campaña"
+                    value={posterArtifact.campaignName || ''}
+                    onChange={(e) => updateBannerLive({ campaignName: e.target.value })}
+                    className="w-full px-2 py-1 rounded border border-[#8e6a3a]/35 bg-white dark:bg-black/35 text-xs"
+                  />
+                </div>
                 <input
                   type="text"
                   aria-label="Eslogan del banner"
+                  placeholder="Eslogan de campaña"
                   value={posterArtifact.slogan}
                   onChange={(e) => updateBannerLive({ slogan: e.target.value })}
-                  className="w-full px-2 py-1 rounded border border-[#8e6a3a]/35 bg-white dark:bg-black/35 text-xs"
+                  className="w-full px-2 py-1 rounded border border-[#8e6a3a]/35 bg-white dark:bg-black/35 text-xs font-semibold"
                 />
                 <textarea
                   rows={2}
                   aria-label="Mensaje principal del banner"
+                  placeholder="Mensaje principal"
                   value={posterArtifact.bodyMessage}
                   onChange={(e) => updateBannerLive({ bodyMessage: e.target.value })}
                   className="w-full px-2 py-1 rounded border border-[#8e6a3a]/35 bg-white dark:bg-black/35 text-xs"
                 />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                  <input
+                    type="text"
+                    aria-label="Mensaje secundario 1"
+                    placeholder="Etiqueta de apoyo 1"
+                    value={posterArtifact.secondaryMessages?.[0] || ''}
+                    onChange={(e) => {
+                      const nextSec = [...(posterArtifact.secondaryMessages ?? [])];
+                      nextSec[0] = e.target.value;
+                      updateBannerLive({ secondaryMessages: nextSec.filter(Boolean) });
+                    }}
+                    className="w-full px-2 py-1 rounded border border-[#8e6a3a]/35 bg-white dark:bg-black/35 text-xs"
+                  />
+                  <input
+                    type="text"
+                    aria-label="Mensaje secundario 2"
+                    placeholder="Etiqueta de apoyo 2"
+                    value={posterArtifact.secondaryMessages?.[1] || ''}
+                    onChange={(e) => {
+                      const nextSec = [...(posterArtifact.secondaryMessages ?? [])];
+                      nextSec[0] = nextSec[0] ?? '';
+                      nextSec[1] = e.target.value;
+                      updateBannerLive({ secondaryMessages: nextSec.filter(Boolean) });
+                    }}
+                    className="w-full px-2 py-1 rounded border border-[#8e6a3a]/35 bg-white dark:bg-black/35 text-xs"
+                  />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                  <input
+                    type="text"
+                    aria-label="Cita del personaje"
+                    placeholder="Frase del personaje"
+                    value={posterArtifact.characterQuote}
+                    onChange={(e) => updateBannerLive({ characterQuote: e.target.value })}
+                    className="w-full px-2 py-1 rounded border border-[#8e6a3a]/35 bg-white dark:bg-black/35 text-xs italic"
+                  />
+                  <input
+                    type="text"
+                    aria-label="Mensaje final de reflexión"
+                    placeholder="Mensaje de reflexión / llamado"
+                    value={posterArtifact.reflectionMessage || ''}
+                    onChange={(e) => updateBannerLive({ reflectionMessage: e.target.value })}
+                    className="w-full px-2 py-1 rounded border border-[#8e6a3a]/35 bg-white dark:bg-black/35 text-xs"
+                  />
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">

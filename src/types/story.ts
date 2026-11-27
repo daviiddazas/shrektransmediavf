@@ -237,6 +237,7 @@ export interface RadioScriptLine {
   speakerName: string;
   actingInstruction: string;
   text: string;
+  pauseNote?: string;
 }
 
 export type NarrativeStyleType =
@@ -258,6 +259,7 @@ export type PosterTypographyStyle = 'classic_serif' | 'bold_display' | 'editoria
 export interface TransmediaRadioArtifact {
   groupId?: string;
   campaignName?: string;
+  communicativeGoal?: string;
   stereotype: StereotypeType;
   characters: CharacterId[];
   studentIdeas?: string;
@@ -276,6 +278,14 @@ export interface TransmediaRadioArtifact {
   lines: RadioScriptLine[];
   audioDataUrl?: string;
   wavAvailable?: boolean;
+  source?: 'gemini';
+}
+
+export interface PosterCreativeAnalysis {
+  communicativeIntent: string;
+  questionedPrejudice: string;
+  targetAudience: string;
+  intendedEmotion: string;
 }
 
 export interface TransmediaPosterArtifact {
@@ -287,7 +297,12 @@ export interface TransmediaPosterArtifact {
   headline: string;
   slogan: string;
   bodyMessage: string;
+  secondaryMessages?: string[];
   characterQuote: string;
+  reflectionMessage?: string;
+  visualComposition?: string;
+  designNotes?: string;
+  creativeAnalysis?: PosterCreativeAnalysis;
   palette: {
     bgTop: string;
     bgBottom: string;
@@ -303,4 +318,5 @@ export interface TransmediaPosterArtifact {
   backgroundImageUrl?: string;
   aspectMode?: 'banner' | 'cartel';
   pngDataUrl?: string;
+  source?: 'gemini';
 }

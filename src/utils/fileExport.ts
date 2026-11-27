@@ -47,7 +47,10 @@ export function dataUrlToBlob(dataUrl: string): Blob {
 
 export function buildRadioScriptText(artifact: TransmediaRadioArtifact): string {
   const linesText = artifact.lines
-    .map((line, index) => `${index + 1}. ${line.speakerName} (${line.actingInstruction}):\n   "${line.text}"`)
+    .map((line, index) => {
+      const pause = line.pauseNote ? `\n   [Pausa/Ritmo: ${line.pauseNote}]` : '';
+      return `${index + 1}. ${line.speakerName} (${line.actingInstruction}):\n   "${line.text}"${pause}`;
+    })
     .join('\n\n');
 
   const sfxBlock =
@@ -69,6 +72,7 @@ export function buildRadioScriptText(artifact: TransmediaRadioArtifact): string 
     `Grupo: ${artifact.groupId || 'Grupo1'}`,
     `Campaña: ${artifact.campaignName || 'Reino sin Etiquetas'}`,
     `Título: ${artifact.title}`,
+    artifact.communicativeGoal ? `Objetivo comunicativo: ${artifact.communicativeGoal}` : '',
     `Estereotipo cuestionado: ${STEREOTYPE_LABELS[artifact.stereotype]}`,
     `Estilo narrativo: ${artifact.narrativeStyle || 'humor_critico'}`,
     `Duración estimada: ${artifact.durationHint} (${wordCount} palabras)`,
@@ -85,7 +89,7 @@ export function buildRadioScriptText(artifact: TransmediaRadioArtifact): string 
     artifact.reflectionCall ? `LLAMADO A LA REFLEXIÓN:\n${artifact.reflectionCall}` : '',
     '============================================================',
   ]
-    .filter((line) => line !== undefined)
+    .filter((line) => line !== undefined && line !== '')
     .join('\n');
 }
 
@@ -145,7 +149,16 @@ export function generateRadioScriptPdfBlob(artifact: TransmediaRadioArtifact): B
     doc.setFontSize(10);
     doc.setTextColor(122, 79, 27);
     doc.text(artifact.campaignName, margin, y);
-    y += 6;
+    y += 5.5;
+  }
+
+  if (artifact.communicativeGoal?.trim()) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9.2);
+    doc.setTextColor(55, 40, 22);
+    const goalLines = doc.splitTextToSize(`Objetivo: ${artifact.communicativeGoal.trim()}`, maxWidth);
+    doc.text(goalLines, margin, y);
+    y += goalLines.length * 4.4 + 2;
   }
 
   if (artifact.studentIdeas?.trim()) {
@@ -171,7 +184,11 @@ export function generateRadioScriptPdfBlob(artifact: TransmediaRadioArtifact): B
   for (const line of artifact.lines) {
     const bodyLines = doc.splitTextToSize(line.text, maxWidth - 6);
     const actingLines = doc.splitTextToSize(`(${line.actingInstruction})`, maxWidth - 6);
-    const blockHeight = 7 + actingLines.length * 4.2 + bodyLines.length * 5 + 4;
+    const pauseLines = line.pauseNote
+      ? doc.splitTextToSize(`Pausa/Ritmo: ${line.pauseNote}`, maxWidth - 6)
+      : [];
+    const blockHeight =
+      7 + actingLines.length * 4.2 + bodyLines.length * 5 + pauseLines.length * 4 + 4;
     ensureSpace(blockHeight);
 
     doc.setFont('helvetica', 'bold');
@@ -190,7 +207,16 @@ export function generateRadioScriptPdfBlob(artifact: TransmediaRadioArtifact): B
     doc.setFontSize(10);
     doc.setTextColor(28, 22, 16);
     doc.text(bodyLines, margin + 2, y);
-    y += bodyLines.length * 5 + 4;
+    y += bodyLines.length * 5 + 1;
+
+    if (pauseLines.length > 0) {
+      doc.setFont('helvetica', 'italic');
+      doc.setFontSize(8.5);
+      doc.setTextColor(46, 93, 58);
+      doc.text(pauseLines, margin + 2, y);
+      y += pauseLines.length * 4 + 1;
+    }
+    y += 3;
   }
 
   if (artifact.sfxCues && artifact.sfxCues.length > 0) {
@@ -278,19 +304,20 @@ export function generatePosterPdfBlob(
   );
 
   if (isBanner) {
-    // 1200x630 landscape banner
+    // 1800x945 (1200x630 aspect) landscape banner
     const imgWidth = maxWidth;
     const imgHeight = Math.round(imgWidth * (630 / 1200));
     doc.addImage(pngDataUrl, 'PNG', margin, 26, imgWidth, imgHeight);
 
     doc.setFont('helvetica', 'italic');
-    doc.setFontSize(9.5);
+    doc.setFontSize(9.2);
     doc.setTextColor(45, 29, 14);
+    const extraReflection = artifact.reflectionMessage ? ` | Reflexión: ${artifact.reflectionMessage}` : '';
     const caption = doc.splitTextToSize(
-      `Eslogan: "${artifact.slogan}" — ${artifact.bodyMessage}`,
+      `Eslogan: "${artifact.slogan}" — ${artifact.bodyMessage}${extraReflection}`,
       maxWidth,
     );
-    doc.text(caption, margin, 26 + imgHeight + 10);
+    doc.text(caption, margin, 26 + imgHeight + 8);
   } else {
     const imgWidth = 172;
     const imgHeight = Math.round(imgWidth * (840 / 640));

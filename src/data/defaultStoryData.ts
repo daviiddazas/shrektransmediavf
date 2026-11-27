@@ -1,4 +1,5 @@
 import { BookWorld2D, GalleryResource, StoryConfig } from '../types/story';
+import { getCharacterImageUrl } from './characterRegistry';
 import { VOICE_PROFILES_REGISTRY } from './voiceProfiles';
 
 export const PROVIDED_SHREK_IMAGES = {
@@ -176,7 +177,7 @@ export const DEFAULT_BOOK_WORLDS: BookWorld2D[] = [
 ];
 
 export const DEFAULT_STORY_CONFIG: StoryConfig = {
-  version: 10,
+  version: 11,
   bookTitle: 'SHREK',
   bookSubtitle: 'LOS CUATRO MUNDOS DE MUY MUY LEJANO',
   coverTagline: 'Cada mundo es una historia. Cada historia puede cambiar nuestra manera de ver el mundo.',
@@ -275,7 +276,7 @@ export const DEFAULT_STORY_CONFIG: StoryConfig = {
           'A veces todos esperan que repita lo que queda bonito... ¡pero si me callo lo que pienso para encajar, siento que traiciono quién soy!',
         actingInstruction:
           'Voz juvenil inquieta, espontánea y con sincera vulnerabilidad.',
-        portraitUrl: PROVIDED_SHREK_IMAGES.jengi,
+        portraitUrl: getCharacterImageUrl('pinocho'),
         customAudioUrl: '',
       },
       dialogueTurns: [
@@ -286,7 +287,7 @@ export const DEFAULT_STORY_CONFIG: StoryConfig = {
             'A veces todos esperan que repita lo que queda bonito... ¡pero si me callo lo que pienso para encajar, siento que traiciono quién soy!',
           actingInstruction:
             'Inquieto, nervioso y sincero, buscando aprobación sin perder autenticidad.',
-          portraitUrl: PROVIDED_SHREK_IMAGES.jengi,
+          portraitUrl: getCharacterImageUrl('pinocho'),
         },
         {
           characterId: 'gato',
@@ -328,7 +329,7 @@ export const DEFAULT_STORY_CONFIG: StoryConfig = {
           '¡En Duloc solo aceptamos lo pulcro, simétrico y aprobado por la corona! ¿Criaturas raras del bosque? ¡Todas fuera de mi reino perfecto!',
         actingInstruction:
           'Registro medio-agudo y tenso, tono autoritario, presumido y exageradamente formal.',
-        portraitUrl: PROVIDED_SHREK_IMAGES.principe,
+        portraitUrl: getCharacterImageUrl('farquaad'),
         customAudioUrl: '',
       },
       dialogueTurns: [
@@ -339,7 +340,7 @@ export const DEFAULT_STORY_CONFIG: StoryConfig = {
             '¡En Duloc solo aceptamos lo pulcro, simétrico y aprobado por la corona! ¿Criaturas raras del bosque? ¡Todas fuera de mi reino perfecto!',
           actingInstruction:
             'Tenso, autoritario y presumido, defendiendo reglas rígidas.',
-          portraitUrl: PROVIDED_SHREK_IMAGES.principe,
+          portraitUrl: getCharacterImageUrl('farquaad'),
         },
         {
           characterId: 'fiona',
@@ -433,7 +434,7 @@ export const DEFAULT_STORY_CONFIG: StoryConfig = {
           'Al principio pensé que lo mejor era encerrarme en mi pantano para que nadie me juzgara. Hoy sé que cambiar la historia empieza cuando nos atrevemos a mirar sin etiquetas.',
         actingInstruction:
           'Tono expresivo, cálido y ágil, transmitiendo aprendizaje genuino con una sonrisa.',
-        portraitUrl: PROVIDED_SHREK_IMAGES.bebes,
+        portraitUrl: getCharacterImageUrl('shrek'),
         customAudioUrl: '',
       },
       dialogueTurns: [
@@ -444,7 +445,7 @@ export const DEFAULT_STORY_CONFIG: StoryConfig = {
             'Al principio pensé que lo mejor era encerrarme en mi pantano para que nadie me juzgara. Hoy sé que cambiar la historia empieza cuando nos atrevemos a mirar sin etiquetas.',
           actingInstruction:
             'Expresivo, ágil y sincero, con calidez y toque divertido al cierre.',
-          portraitUrl: PROVIDED_SHREK_IMAGES.bebes,
+          portraitUrl: getCharacterImageUrl('shrek'),
         },
         {
           characterId: 'fiona',

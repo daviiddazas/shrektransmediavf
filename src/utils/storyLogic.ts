@@ -1,3 +1,4 @@
+import { getCharacterImageUrl } from '../data/characterRegistry';
 import { DEFAULT_BOOK_WORLDS, DEFAULT_STORY_CONFIG } from '../data/defaultStoryData';
 import {
   BookWorld2D,
@@ -506,41 +507,59 @@ export function validateStoryConfigJson(rawJson: string): ConfigValidationResult
           : typeof incoming.criticalQuestion === 'string'
             ? incoming.criticalQuestion
             : def.criticalQuestion,
-        intervention: {
-          ...def.intervention,
-          ...(incoming.intervention && typeof incoming.intervention === 'object'
-            ? {
-                characterId: incoming.intervention.characterId ?? def.intervention.characterId,
-                characterName:
-                  typeof incoming.intervention.characterName === 'string' &&
-                  incoming.intervention.characterName.trim()
-                    ? incoming.intervention.characterName.trim()
-                    : def.intervention.characterName,
-                dialogue:
-                  typeof incoming.intervention.dialogue === 'string'
-                    ? incoming.intervention.dialogue
-                    : def.intervention.dialogue,
-                actingInstruction:
-                  typeof incoming.intervention.actingInstruction === 'string'
-                    ? incoming.intervention.actingInstruction
-                    : def.intervention.actingInstruction,
-                portraitUrl:
-                  typeof incoming.intervention.portraitUrl === 'string'
-                    ? upgradeGithubBlobImageUrl(incoming.intervention.portraitUrl)
-                    : def.intervention.portraitUrl,
-                customAudioUrl:
-                  typeof incoming.intervention.customAudioUrl === 'string'
-                    ? incoming.intervention.customAudioUrl
-                    : def.intervention.customAudioUrl,
-              }
-            : {}),
-        },
+        intervention: (() => {
+          const mergedIntervention = {
+            ...def.intervention,
+            ...(incoming.intervention && typeof incoming.intervention === 'object'
+              ? {
+                  characterId: incoming.intervention.characterId ?? def.intervention.characterId,
+                  characterName:
+                    typeof incoming.intervention.characterName === 'string' &&
+                    incoming.intervention.characterName.trim()
+                      ? incoming.intervention.characterName.trim()
+                      : def.intervention.characterName,
+                  dialogue:
+                    typeof incoming.intervention.dialogue === 'string'
+                      ? incoming.intervention.dialogue
+                      : def.intervention.dialogue,
+                  actingInstruction:
+                    typeof incoming.intervention.actingInstruction === 'string'
+                      ? incoming.intervention.actingInstruction
+                      : def.intervention.actingInstruction,
+                  portraitUrl:
+                    typeof incoming.intervention.portraitUrl === 'string'
+                      ? upgradeGithubBlobImageUrl(incoming.intervention.portraitUrl)
+                      : def.intervention.portraitUrl,
+                  customAudioUrl:
+                    typeof incoming.intervention.customAudioUrl === 'string'
+                      ? incoming.intervention.customAudioUrl
+                      : def.intervention.customAudioUrl,
+                }
+              : {}),
+          };
+          if (
+            parsedVersion < 11 &&
+            (!mergedIntervention.portraitUrl ||
+              mergedIntervention.portraitUrl.includes('/Shreck2/'))
+          ) {
+            mergedIntervention.portraitUrl = getCharacterImageUrl(mergedIntervention.characterId);
+          }
+          return mergedIntervention;
+        })(),
         dialogueTurns: Array.isArray(incoming.dialogueTurns)
-          ? incoming.dialogueTurns.map((turn) =>
-              turn && typeof turn === 'object' && typeof turn.portraitUrl === 'string'
-                ? { ...turn, portraitUrl: upgradeGithubBlobImageUrl(turn.portraitUrl) }
-                : turn,
-            )
+          ? incoming.dialogueTurns.map((turn) => {
+              if (!turn || typeof turn !== 'object') return turn;
+              const upgraded =
+                typeof turn.portraitUrl === 'string'
+                  ? upgradeGithubBlobImageUrl(turn.portraitUrl)
+                  : '';
+              const cid = turn.characterId ?? def.intervention.characterId;
+              const portraitUrl =
+                parsedVersion < 11 && (!upgraded || upgraded.includes('/Shreck2/'))
+                  ? getCharacterImageUrl(cid)
+                  : upgraded || getCharacterImageUrl(cid);
+              return { ...turn, portraitUrl };
+            })
           : def.dialogueTurns,
       };
     });

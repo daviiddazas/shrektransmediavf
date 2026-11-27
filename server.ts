@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import crypto from 'crypto';
-import express, { Request, Response } from 'express';
+import express from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -9,11 +10,13 @@ import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-import { transformWavBuffer } from './src/audio/pitchProcessor';
-import { VoiceRegister } from './src/types/story';
+import { transformWavBuffer } from './src/audio/pitchProcessor.ts';
+import { CHARACTER_REGISTRY } from './src/data/characterRegistry.ts';
+import type { CharacterId, VoiceRegister } from './src/types/story.ts';
 
 const PORT = Number(process.env.PORT || 3000);
 const TEXT_MODEL = 'gemini-4-hydrogen';
+const TEXT_FALLBACK_MODEL = 'gemini-3.1-flash-lite';
 const TTS_MODEL = 'gemini-3.8-flash-tts';
 const TTS_LITE_MODEL = 'gemini-3.8-flash-lite-tts';
 const VALID_VOICES = new Set([
@@ -1129,6 +1132,175 @@ Mantén la personalidad fiel del personaje de Shrek y devuelve JSON válido.`,
     }
   });
 
+  const callGeminiStructuredJson = async <T>(params: {
+    contents: string;
+    systemInstruction: string;
+    responseSchema: Record<string, unknown>;
+    validate: (raw: unknown) => T | null;
+    timeoutMs?: number;
+  }): Promise<{ ok: true; data: T } | { ok: false; status: number; code: string; error: string }> => {
+    const ai = getGeminiClient();
+    if (!ai) {
+      return {
+        ok: false,
+        status: 503,
+        code: 'AI_NOT_CONFIGURED',
+        error:
+          'El servicio de generación con Gemini no está configurado en este servidor. Tus elecciones y tu texto siguen disponibles.',
+      };
+    }
+
+    const timeoutMs = params.timeoutMs ?? 20_000;
+    const maxAttempts = 2;
+    let lastError: unknown;
+
+    const stripJsonFences = (txt: string) =>
+      txt
+        .trim()
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/i, '')
+        .trim();
+
+    const runWithModel = async (
+      modelName: string,
+      thinkingLevel: ThinkingLevel,
+      attemptTimeoutMs: number,
+    ): Promise<T | null> => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), attemptTimeoutMs);
+      try {
+        const response = await ai.models.generateContent({
+          model: modelName,
+          contents: params.contents,
+          config: {
+            abortSignal: controller.signal,
+            thinkingConfig: { thinkingLevel },
+            systemInstruction: params.systemInstruction,
+            responseMimeType: 'application/json',
+            responseSchema: params.responseSchema,
+          },
+        });
+        clearTimeout(timer);
+
+        const rawText = (response.text ?? '').trim();
+        let parsedJson: unknown = null;
+        if (rawText) {
+          try {
+            parsedJson = JSON.parse(stripJsonFences(rawText));
+          } catch {
+            parsedJson = null;
+          }
+        }
+
+        const validated = parsedJson ? params.validate(parsedJson) : null;
+        if (validated) {
+          return validated;
+        }
+
+        console.warn('[GeminiStructuredJson] Primary validation failed', {
+          modelName,
+          hasRawText: Boolean(rawText),
+          parsedOk: Boolean(parsedJson),
+          rawPreview: rawText.slice(0, 320),
+        });
+
+        // One controlled repair attempt if Gemini returned malformed or incomplete JSON
+        if (rawText) {
+          const repairController = new AbortController();
+          const repairTimer = setTimeout(() => repairController.abort(), 16_000);
+          try {
+            const repaired = await ai.models.generateContent({
+              model: modelName,
+              contents: `Corrige y completa exclusivamente la estructura JSON solicitada sin omitir ningún campo requerido ni inventar personajes no autorizados. Respuesta previa incompleta:\n${rawText.slice(0, 2000)}`,
+              config: {
+                abortSignal: repairController.signal,
+                thinkingConfig: { thinkingLevel },
+                systemInstruction: `${params.systemInstruction} Responde únicamente con un objeto JSON válido acorde al esquema.`,
+                responseMimeType: 'application/json',
+                responseSchema: params.responseSchema,
+              },
+            });
+            clearTimeout(repairTimer);
+            const repairedText = (repaired.text ?? '').trim();
+            if (repairedText) {
+              const repairedObj = JSON.parse(stripJsonFences(repairedText));
+              const validatedRepair = params.validate(repairedObj);
+              if (validatedRepair) {
+                return validatedRepair;
+              }
+            }
+          } catch (repairErr) {
+            clearTimeout(repairTimer);
+            lastError = repairErr;
+            console.warn('[GeminiStructuredJson] Repair error:', repairErr);
+          }
+        }
+
+        return null;
+      } catch (err) {
+        clearTimeout(timer);
+        throw err;
+      }
+    };
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        const result = await runWithModel(TEXT_MODEL, ThinkingLevel.LOW, timeoutMs);
+        if (result) {
+          return { ok: true, data: result };
+        }
+        lastError = new Error('La respuesta estructurada de Gemini no cumplió el esquema esperado.');
+      } catch (err) {
+        lastError = err;
+        const msg = err instanceof Error ? err.message : String(err);
+        console.warn(`[GeminiStructuredJson] Attempt ${attempt} threw:`, msg);
+        if (/429|RESOURCE_EXHAUSTED|quota/i.test(msg)) {
+          try {
+            const liteResult = await runWithModel(
+              TEXT_FALLBACK_MODEL,
+              ThinkingLevel.MINIMAL,
+              18_000,
+            );
+            if (liteResult) {
+              return { ok: true, data: liteResult };
+            }
+          } catch (liteErr) {
+            lastError = liteErr;
+            const liteMsg = liteErr instanceof Error ? liteErr.message : String(liteErr);
+            console.warn('[GeminiStructuredJson] Fallback model threw:', liteMsg);
+          }
+          break;
+        }
+        const isTransient = /500|502|503|504|ETIMEDOUT|ECONNRESET|abort|timeout/i.test(msg);
+        if (isTransient && attempt < maxAttempts) {
+          await new Promise((r) => setTimeout(r, 700 * attempt));
+          continue;
+        }
+        break;
+      }
+    }
+
+    const rawMsg = lastError instanceof Error ? lastError.message : String(lastError ?? '');
+    console.error('[GeminiStructuredJson] All attempts failed:', rawMsg);
+    if (/429|RESOURCE_EXHAUSTED|quota/i.test(rawMsg)) {
+      return {
+        ok: false,
+        status: 429,
+        code: 'RATE_LIMITED',
+        error:
+          'El servicio creativo está atendiendo muchas solicitudes en este momento. Espera unos segundos e inténtalo nuevamente; tus elecciones y tu texto siguen disponibles.',
+      };
+    }
+
+    return {
+      ok: false,
+      status: 502,
+      code: 'GENERATION_FAILED',
+      error:
+        'No fue posible generar tu producto en este momento. Tus elecciones y tu texto siguen disponibles. Puedes intentarlo nuevamente.',
+    };
+  };
+
   app.post('/api/transmedia/titles', async (req: Request, res: Response) => {
     const { groupId, productType, stereotype, characters, studentIdeas } = (req.body ?? {}) as {
       groupId?: string;
@@ -1139,7 +1311,11 @@ Mantén la personalidad fiel del personaje de Shrek y devuelve JSON válido.`,
     };
 
     if (typeof groupId !== 'string' || !groupId.trim()) {
-      res.status(400).json({ error: 'Ingresa el identificador de grupo antes de sugerir títulos.' });
+      res.status(400).json({
+        ok: false,
+        code: 'VALIDATION_ERROR',
+        error: 'Ingresa el identificador de grupo antes de sugerir títulos.',
+      });
       return;
     }
 
@@ -1152,66 +1328,65 @@ Mantén la personalidad fiel del personaje de Shrek y devuelve JSON válido.`,
     const stereoKey =
       typeof stereotype === 'string' && stereotype in allowedStereotypes ? stereotype : 'belleza';
     const selectedChars = Array.isArray(characters)
-      ? characters.filter((c) => typeof c === 'string' && c in ARCHETYPE_DEFAULTS).slice(0, 5)
-      : ['shrek', 'fiona'];
+      ? characters.filter((c): c is CharacterId => typeof c === 'string' && c in CHARACTER_REGISTRY).slice(0, 4)
+      : (['shrek', 'fiona'] as CharacterId[]);
+    if (selectedChars.length === 0) selectedChars.push('shrek', 'fiona');
+    const charDescriptions = selectedChars
+      .map((cid) => `${CHARACTER_REGISTRY[cid].displayName} (${CHARACTER_REGISTRY[cid].role})`)
+      .join(', ');
     const ideasSnippet = (studentIdeas ?? '').trim().slice(0, 600);
     const isPoster = productType === 'poster';
 
-    const deterministicTitles = isPoster
-      ? [
-          `Muy Muy Lejano sin etiquetas (${groupId.trim()})`,
-          `Más allá del espejo · ${allowedStereotypes[stereoKey]}`,
-          `Descubre el reino real con ${groupId.trim()}`,
-        ]
-      : [
-          `Muy Muy Lejano al aire (${groupId.trim()})`,
-          `Cambia la mirada · ${allowedStereotypes[stereoKey]}`,
-          `¡Visita Muy Muy Lejano sin prejuicios!`,
-        ];
+    const result = await callGeminiStructuredJson<{ titles: string[] }>({
+      contents: `Propón exactamente 3 títulos creativos, breves y memorables en español latinoamericano para ${
+        isPoster
+          ? 'una pieza publicitaria tipo banner que promociona el Reino de Muy Muy Lejano'
+          : 'una cuña radial educativa que promociona el Reino de Muy Muy Lejano'
+      } del proyecto "Shrek: Un Reino sin Etiquetas".
+Grupo: ${groupId.trim()}
+Estereotipo a cuestionar: ${allowedStereotypes[stereoKey]}
+Personajes seleccionados: ${charDescriptions}
+Idea y postura original del grupo (consérvala como núcleo del título): ${
+        ideasSnippet || 'Invitar a visitar Muy Muy Lejano cuestionando estereotipos y valorando la diversidad.'
+      }`,
+      systemInstruction:
+        'Eres redactor creativo educativo en español latinoamericano. Genera 3 títulos distintos, concretos, libres de prejuicios y fieles a la idea del grupo.',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          titles: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+          },
+        },
+        required: ['titles'],
+      },
+      validate: (raw) => {
+        if (!raw || typeof raw !== 'object') return null;
+        const obj = raw as { titles?: unknown };
+        if (!Array.isArray(obj.titles)) return null;
+        const clean = obj.titles
+          .map((t) => (typeof t === 'string' ? t.trim() : ''))
+          .filter(Boolean)
+          .slice(0, 3);
+        return clean.length > 0 ? { titles: clean } : null;
+      },
+    });
 
-    const ai = getGeminiClient();
-    if (!ai) {
-      res.json({ titles: deterministicTitles, source: 'deterministic_template' });
+    if (!result.ok) {
+      res.status(result.status).json({
+        ok: false,
+        code: result.code,
+        error: result.error,
+      });
       return;
     }
 
-    try {
-      const response = await ai.models.generateContent({
-        model: TEXT_MODEL,
-        contents: `Propón exactamente 3 títulos creativos, breves y memorables en español latinoamericano para ${
-          isPoster ? 'una pieza publicitaria tipo banner que promociona el Reino de Muy Muy Lejano' : 'una cuña radial educativa que promociona el Reino de Muy Muy Lejano'
-        } del proyecto "Shrek: Un Reino sin Etiquetas".
-Grupo: ${groupId.trim()}
-Estereotipo a cuestionar: ${allowedStereotypes[stereoKey]}
-Personajes: ${selectedChars.join(', ')}
-Ideas propias del grupo: ${ideasSnippet || 'Invitar a visitar Muy Muy Lejano cuestionando estereotipos y valorando la diversidad.'}`,
-        config: {
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              titles: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-              },
-            },
-            required: ['titles'],
-          },
-        },
-      });
-      const parsed = JSON.parse((response.text ?? '{}').trim()) as { titles?: string[] };
-      const clean = (parsed.titles ?? [])
-        .map((t) => (typeof t === 'string' ? t.trim() : ''))
-        .filter(Boolean)
-        .slice(0, 3);
-      res.json({
-        titles: clean.length > 0 ? clean : deterministicTitles,
-        source: 'gemini',
-      });
-    } catch {
-      res.json({ titles: deterministicTitles, source: 'deterministic_template' });
-    }
+    res.json({
+      ok: true,
+      titles: result.data.titles,
+      source: 'gemini',
+    });
   });
 
   app.post('/api/transmedia/radio', async (req: Request, res: Response) => {
@@ -1234,7 +1409,11 @@ Ideas propias del grupo: ${ideasSnippet || 'Invitar a visitar Muy Muy Lejano cue
     };
 
     if (typeof groupId !== 'string' || !groupId.trim()) {
-      res.status(400).json({ error: 'Debes indicar tu identificador de grupo (ej. Grupo1).' });
+      res.status(400).json({
+        ok: false,
+        code: 'VALIDATION_ERROR',
+        error: 'Debes indicar tu identificador de grupo (ej. Grupo1).',
+      });
       return;
     }
 
@@ -1249,27 +1428,32 @@ Ideas propias del grupo: ${ideasSnippet || 'Invitar a visitar Muy Muy Lejano cue
       typeof stereotype === 'string' && stereotype in allowedStereotypes
         ? stereotype
         : 'belleza';
-    const selectedChars = Array.isArray(characters)
-      ? characters.filter((c) => typeof c === 'string' && c in ARCHETYPE_DEFAULTS).slice(0, 5)
+    const selectedChars: CharacterId[] = Array.isArray(characters)
+      ? characters.filter((c): c is CharacterId => typeof c === 'string' && c in CHARACTER_REGISTRY).slice(0, 4)
       : ['shrek', 'burro'];
     if (selectedChars.length === 0) selectedChars.push('shrek', 'burro');
 
-    const cleanIdeas = (studentIdeas ?? '').trim().slice(0, 800);
+    const cleanIdeas = (studentIdeas ?? '').trim().slice(0, 900);
     const cleanTitle = (customTitle ?? '').trim().slice(0, 120);
     const styleLabel = (narrativeStyle ?? 'humor_critico').trim();
+    const charContext = selectedChars
+      .map(
+        (cid) =>
+          `- characterId="${cid}" | Nombre: ${CHARACTER_REGISTRY[cid].displayName} | Rol: ${CHARACTER_REGISTRY[cid].role} | Rasgo: ${CHARACTER_REGISTRY[cid].description}`,
+      )
+      .join('\n');
 
     const countLineWords = (lines: Array<{ text: string }>) =>
       lines.reduce((acc, l) => acc + (l.text.trim() ? l.text.trim().split(/\s+/).length : 0), 0);
 
     const clampRadioLinesToWindow = <
-      T extends { characterId: string; speakerName: string; actingInstruction: string; text: string },
+      T extends { characterId: string; speakerName: string; actingInstruction: string; text: string; pauseNote?: string },
     >(
       inputLines: T[],
     ): { lines: T[]; wordCount: number } => {
       const cloned = inputLines.map((l) => ({ ...l, text: l.text.trim() })).filter((l) => l.text);
       let total = countLineWords(cloned);
 
-      // Trim longest lines cleanly if exceeding 70 words
       while (total > 70 && cloned.length > 0) {
         let longestIdx = 0;
         let maxW = 0;
@@ -1282,19 +1466,20 @@ Ideas propias del grupo: ${ideasSnippet || 'Invitar a visitar Muy Muy Lejano cue
         });
         const words = cloned[longestIdx].text.split(/\s+/);
         if (words.length <= 5) break;
-        const removeCount = Math.min(total - 68, words.length - 5);
+        const removeCount = Math.min(total - 66, words.length - 5);
         const kept = words.slice(0, words.length - removeCount).join(' ').replace(/[,:;]+$/, '');
         cloned[longestIdx].text = /[.!?]$/.test(kept) ? kept : `${kept}.`;
         total = countLineWords(cloned);
       }
 
-      // Pad slightly if under 30 words
-      if (total < 30) {
+      if (total < 30 && cloned.length > 0) {
+        const closingCid = selectedChars[0] ?? 'narrador';
         cloned.push({
-          characterId: 'narrador',
-          speakerName: 'Narrador',
-          actingInstruction: ARCHETYPE_DEFAULTS.narrador.defaultActingInstruction,
-          text: '¡Visita Muy Muy Lejano y descubre un reino libre de etiquetas y prejuicios! ¿Y tú, cómo eliges mirar hoy?',
+          characterId: closingCid,
+          speakerName: CHARACTER_REGISTRY[closingCid].displayName,
+          actingInstruction: ARCHETYPE_DEFAULTS[closingCid].defaultActingInstruction,
+          text: '¡Visita Muy Muy Lejano y descubre un reino sin etiquetas! ¿Y tú, qué prejuicio dejas atrás hoy?',
+          pauseNote: 'Pausa breve de cierre (0.5 s) antes de subir cortina musical.',
         } as T);
         total = countLineWords(cloned);
       }
@@ -1302,216 +1487,203 @@ Ideas propias del grupo: ${ideasSnippet || 'Invitar a visitar Muy Muy Lejano cue
       return { lines: cloned, wordCount: total };
     };
 
-    const buildFallbackRadio = () => {
-      const lead = selectedChars[0] ?? 'shrek';
-      const second = selectedChars[1] ?? lead;
-      const ideaPhrase = cleanIdeas
-        ? cleanIdeas.split(/[.!?]/)[0].trim().split(/\s+/).slice(0, 14).join(' ')
-        : '';
-      const rawLines = [
-        {
-          characterId: 'narrador',
-          speakerName: 'Narrador',
-          actingInstruction: ARCHETYPE_DEFAULTS.narrador.defaultActingInstruction,
-          text: `¡Visita Muy Muy Lejano! Desde el pantano hasta Duloc, dejamos atrás los prejuicios sobre ${allowedStereotypes[stereoKey].toLowerCase()}.`,
-        },
-        {
-          characterId: lead,
-          speakerName: CHARACTER_DISPLAY_NAMES[lead] || lead,
-          actingInstruction: ARCHETYPE_DEFAULTS[lead].defaultActingInstruction,
-          text: ideaPhrase
-            ? `${ideaPhrase}. Aquí cada personaje vale por quién es, no por una etiqueta.`
-            : 'Nuestras chimichangas, clases y sonrisas te esperan sin juzgar tu apariencia ni tu origen.',
-        },
-        {
-          characterId: second,
-          speakerName: CHARACTER_DISPLAY_NAMES[second] || second,
-          actingInstruction: ARCHETYPE_DEFAULTS[second].defaultActingInstruction,
-          text: '¿Y si hoy miras más allá de los cuentos de siempre? ¡Te esperamos en Muy Muy Lejano!',
-        },
-      ];
-      const { lines, wordCount } = clampRadioLinesToWindow(rawLines);
-      const title = cleanTitle || `Muy Muy Lejano sin Etiquetas · ${cleanGroup}`;
-      const slogan = 'Visita Muy Muy Lejano: donde las historias se viven sin prejuicios.';
-      const fullScriptText = lines.map((l) => `${l.speakerName}: ${l.text}`).join('\n');
-      return {
-        groupId: cleanGroup,
-        campaignName: `Campaña ${cleanGroup} · Reino sin Etiquetas`,
-        stereotype: stereoKey,
-        characters: selectedChars,
-        studentIdeas: cleanIdeas,
-        narrativeStyle: styleLabel,
-        title,
-        introNarration: lines[0].text,
-        fullScriptText,
-        sfxCues: [
-          '[SFX: Fanfarria breve de bienvenida al reino (2 s)]',
-          '[SFX: Ambiente alegre de mercado y chimichangas]',
-        ],
-        musicSuggestion:
-          'Música acústica alegre y de aventura fantástica en volumen suave (-18 dB bajo la voz)',
-        montageNotes:
-          '1) Abre con fanfarria suave 2 segundos; 2) Baja música a fondo claro para que las voces se entiendan nítidamente; 3) Inserta efecto de mercado entre la intervención 1 y 2; 4) Cierra en 25–30 segundos con subida breve de música.',
-        criticalMessage:
-          cleanIdeas ||
-          `Cuestionar los ${allowedStereotypes[stereoKey].toLowerCase()} invita a visitar y valorar Muy Muy Lejano con respeto.`,
-        slogan,
-        reflectionCall: 'Y tú, ¿qué prejuicio vas a dejar atrás al visitar el reino?',
-        durationHint: '25 a 30 segundos',
-        wordCount,
-        lines,
-        source: 'deterministic_template',
-      };
-    };
+    const allowedCastSet = new Set<string>([...selectedChars, 'narrador']);
 
-    const ai = getGeminiClient();
-    if (!ai) {
-      res.json(buildFallbackRadio());
+    const result = await callGeminiStructuredJson<{
+      campaignName: string;
+      title: string;
+      communicativeGoal: string;
+      introNarration: string;
+      sfxCues: string[];
+      musicSuggestion: string;
+      montageNotes: string;
+      criticalMessage: string;
+      slogan: string;
+      reflectionCall: string;
+      durationHint: string;
+      lines: Array<{
+        characterId: CharacterId;
+        speakerName: string;
+        actingInstruction: string;
+        text: string;
+        pauseNote?: string;
+      }>;
+    }>({
+      contents: `Actúa como productor creativo de radio educativa y guionista profesional en español latinoamericano.
+Tu tarea NO es reemplazar la idea de los estudiantes, sino INTERPRETAR su postura e intención comunicativa y transformarla en una CUÑA RADIAL profesional, persuasiva, coherente y natural que promocione el Reino de Muy Muy Lejano (chimichangas del Ogro Cocinillas, clases de los jueves de Shrek, Castillo de Duloc) mientras cuestiona el estereotipo elegido.
+
+DATOS DEL GRUPO:
+- Grupo: ${cleanGroup}
+- Estereotipo a cuestionar: "${allowedStereotypes[stereoKey]}"
+- Estilo narrativo elegido: ${styleLabel}
+- Título propuesto por el grupo: ${cleanTitle || '(crea uno memorable fiel a su idea)'}
+- Idea y postura original del grupo (CONSERVA su postura, sentido e intención, elevando la calidad expresiva): ${
+        cleanIdeas || 'Promover Muy Muy Lejano cuestionando este estereotipo con empatía y humor crítico.'
+      }
+
+PERSONAJES SELECCIONADOS POR EL GRUPO (usa ÚNICAMENTE estos personajes, más "narrador" solo si hace falta una apertura/cierre breve; NO inventes ni metas personajes no seleccionados):
+${charContext}
+
+CONTEXTO NARRATIVO DE LA ESTACIÓN: ${(stationSummary ?? '').slice(0, 350)}
+
+REGLAS OBLIGATORIAS DE PRODUCCIÓN Y EXTENSIÓN:
+1. Suma total de palabras habladas en "lines": ESTRICTAMENTE entre 38 y 64 palabras (rango válido 30–70 palabras). A velocidad natural de locución en español (~135-145 palabras/minuto) más micro-pausas orgánicas equivale a 25 a 30 segundos reales, SIN silencios artificiales.
+2. Participación natural y fiel a la personalidad de cada personaje elegido (nunca caricaturas ofensivas ni discriminación).
+3. Incluye: gancho inicial, desarrollo de la idea del grupo, cuestionamiento claro del estereotipo, promoción concreta de Muy Muy Lejano, eslogan memorable y mensaje final de reflexión.
+4. Incluye dirección de audio: música de fondo sugerida (sin tapar voces), efectos sonoros específicos, notas de pausa por intervención e indicaciones claras de montaje.`,
+      systemInstruction:
+        'Eres productor creativo de radio educativa y director vocal de Shrek: Un Reino sin Etiquetas. Eleva la propuesta del estudiante respetando su idea original. Devuelve únicamente JSON válido conforme al esquema.',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          campaignName: { type: Type.STRING },
+          title: { type: Type.STRING },
+          communicativeGoal: { type: Type.STRING },
+          introNarration: { type: Type.STRING },
+          sfxCues: { type: Type.ARRAY, items: { type: Type.STRING } },
+          musicSuggestion: { type: Type.STRING },
+          montageNotes: { type: Type.STRING },
+          criticalMessage: { type: Type.STRING },
+          slogan: { type: Type.STRING },
+          reflectionCall: { type: Type.STRING },
+          durationHint: { type: Type.STRING },
+          lines: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                characterId: { type: Type.STRING },
+                speakerName: { type: Type.STRING },
+                actingInstruction: { type: Type.STRING },
+                text: { type: Type.STRING },
+                pauseNote: { type: Type.STRING },
+              },
+              required: ['characterId', 'speakerName', 'actingInstruction', 'text'],
+            },
+          },
+        },
+        required: [
+          'campaignName',
+          'title',
+          'communicativeGoal',
+          'introNarration',
+          'sfxCues',
+          'musicSuggestion',
+          'montageNotes',
+          'criticalMessage',
+          'slogan',
+          'reflectionCall',
+          'durationHint',
+          'lines',
+        ],
+      },
+      validate: (raw) => {
+        if (!raw || typeof raw !== 'object') return null;
+        const p = raw as Record<string, unknown>;
+        const reqStr = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : '');
+        const campaignName = reqStr(p.campaignName);
+        const title = cleanTitle || reqStr(p.title);
+        const communicativeGoal = reqStr(p.communicativeGoal);
+        const introNarration = reqStr(p.introNarration);
+        const musicSuggestion = reqStr(p.musicSuggestion);
+        const montageNotes = reqStr(p.montageNotes);
+        const criticalMessage = reqStr(p.criticalMessage);
+        const slogan = reqStr(p.slogan);
+        const reflectionCall = reqStr(p.reflectionCall);
+        if (
+          !campaignName ||
+          !title ||
+          !communicativeGoal ||
+          !musicSuggestion ||
+          !montageNotes ||
+          !criticalMessage ||
+          !slogan ||
+          !reflectionCall
+        ) {
+          return null;
+        }
+        if (!Array.isArray(p.lines) || p.lines.length === 0) return null;
+
+        const mappedLines = p.lines
+          .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+          .slice(0, 5)
+          .map((l, idx) => {
+            const rawCid = typeof l.characterId === 'string' ? l.characterId.trim() : '';
+            const cid = (
+              allowedCastSet.has(rawCid) ? rawCid : selectedChars[idx % selectedChars.length]
+            ) as CharacterId;
+            const text = reqStr(l.text);
+            if (!text) return null;
+            return {
+              characterId: cid,
+              speakerName: CHARACTER_REGISTRY[cid].displayName,
+              actingInstruction:
+                cid === 'narrador'
+                  ? ARCHETYPE_DEFAULTS.narrador.defaultActingInstruction
+                  : reqStr(l.actingInstruction) || ARCHETYPE_DEFAULTS[cid].defaultActingInstruction,
+              text,
+              pauseNote: reqStr(l.pauseNote) || undefined,
+            };
+          })
+          .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+        if (mappedLines.length === 0) return null;
+        const sfxCues = Array.isArray(p.sfxCues)
+          ? p.sfxCues.map((s) => reqStr(s)).filter(Boolean).slice(0, 4)
+          : [];
+
+        return {
+          campaignName,
+          title,
+          communicativeGoal,
+          introNarration: introNarration || mappedLines[0].text,
+          sfxCues,
+          musicSuggestion,
+          montageNotes,
+          criticalMessage,
+          slogan,
+          reflectionCall,
+          durationHint: '25 a 30 segundos',
+          lines: mappedLines,
+        };
+      },
+    });
+
+    if (!result.ok) {
+      res.status(result.status).json({
+        ok: false,
+        code: result.code,
+        error: result.error,
+      });
       return;
     }
 
-    try {
-      const response = await ai.models.generateContent({
-        model: TEXT_MODEL,
-        contents: `Crea una CUÑA RADIAL educativa y creativa para promocionar el Reino de Muy Muy Lejano (el puesto de chimichangas del Ogro Cocinillas, las clases de Shrek o visitas al Castillo de Duloc), cuestionando el estereotipo elegido.
-Grupo estudiantil: ${cleanGroup}
-Estereotipo a cuestionar: "${allowedStereotypes[stereoKey]}"
-Estilo narrativo: ${styleLabel}
-Título propuesto por el grupo: ${cleanTitle || '(genera uno atractivo y breve)'}
-Idea y postura propia del grupo (úsalas directamente en el guion): ${cleanIdeas || 'Promover el reino cuestionando estereotipos con respeto.'}
-Personajes seleccionados (usa SOLO estos characterId o "narrador"): ${selectedChars.join(', ')}
-Contexto: ${(stationSummary ?? '').slice(0, 350)}
+    const { lines: safeLines, wordCount } = clampRadioLinesToWindow(result.data.lines);
+    const fullScriptText = safeLines.map((l) => `${l.speakerName}: ${l.text}`).join('\n');
 
-REGLAS OBLIGATORIAS DE EXTENSIÓN:
-- El texto total hablado sumando todas las líneas ("lines") DEBE tener ESTRICTAMENTE entre 38 y 62 palabras (nunca menos de 30 ni más de 70 palabras).
-- Duración estimada obligatoria: "25 a 30 segundos".
-- Incluye 3 o 4 intervenciones cortas, participación coherente de los personajes elegidos, promoción de Muy Muy Lejano, cuestionamiento del estereotipo y una pregunta o invitación final que haga reflexionar al oyente.
-- Incluye sugerencia de música de fondo suave, efectos sonoros que no tapen la voz e indicaciones claras de montaje.`,
-        config: {
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          systemInstruction:
-            'Eres productor creativo de radio educativa y guionista de Shrek en español latinoamericano. Cumple estrictamente el rango de 30 a 70 palabras totales en las líneas habladas. Devuelve JSON válido.',
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              campaignName: { type: Type.STRING },
-              title: { type: Type.STRING },
-              introNarration: { type: Type.STRING },
-              sfxCues: { type: Type.ARRAY, items: { type: Type.STRING } },
-              musicSuggestion: { type: Type.STRING },
-              montageNotes: { type: Type.STRING },
-              criticalMessage: { type: Type.STRING },
-              slogan: { type: Type.STRING },
-              reflectionCall: { type: Type.STRING },
-              durationHint: { type: Type.STRING },
-              lines: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    characterId: { type: Type.STRING },
-                    speakerName: { type: Type.STRING },
-                    actingInstruction: { type: Type.STRING },
-                    text: { type: Type.STRING },
-                  },
-                  required: ['characterId', 'speakerName', 'actingInstruction', 'text'],
-                },
-              },
-            },
-            required: [
-              'campaignName',
-              'title',
-              'introNarration',
-              'sfxCues',
-              'musicSuggestion',
-              'montageNotes',
-              'criticalMessage',
-              'slogan',
-              'reflectionCall',
-              'durationHint',
-              'lines',
-            ],
-          },
-        },
-      });
-
-      const parsed = JSON.parse((response.text ?? '{}').trim()) as {
-        campaignName?: string;
-        title?: string;
-        introNarration?: string;
-        sfxCues?: string[];
-        musicSuggestion?: string;
-        montageNotes?: string;
-        criticalMessage?: string;
-        slogan?: string;
-        reflectionCall?: string;
-        durationHint?: string;
-        lines?: Array<{
-          characterId?: string;
-          speakerName?: string;
-          actingInstruction?: string;
-          text?: string;
-        }>;
-      };
-
-      const mappedLines = (parsed.lines ?? [])
-        .filter((l) => l && typeof l.text === 'string' && l.text.trim())
-        .slice(0, 5)
-        .map((l, idx) => {
-          const cid =
-            l.characterId && l.characterId in ARCHETYPE_DEFAULTS
-              ? l.characterId
-              : selectedChars[idx % selectedChars.length];
-          return {
-            characterId: cid,
-            speakerName: l.speakerName?.trim() || CHARACTER_DISPLAY_NAMES[cid] || cid,
-            actingInstruction:
-              cid === 'narrador'
-                ? ARCHETYPE_DEFAULTS.narrador.defaultActingInstruction
-                : l.actingInstruction?.trim() || ARCHETYPE_DEFAULTS[cid].defaultActingInstruction,
-            text: l.text!.trim(),
-          };
-        });
-
-      if (mappedLines.length === 0) {
-        res.json(buildFallbackRadio());
-        return;
-      }
-
-      const { lines: safeLines, wordCount } = clampRadioLinesToWindow(mappedLines);
-      const fullScriptText = safeLines.map((l) => `${l.speakerName}: ${l.text}`).join('\n');
-
-      res.json({
-        groupId: cleanGroup,
-        campaignName: parsed.campaignName?.trim() || `Campaña ${cleanGroup} · Reino sin Etiquetas`,
-        stereotype: stereoKey,
-        characters: selectedChars,
-        studentIdeas: cleanIdeas,
-        narrativeStyle: styleLabel,
-        title: cleanTitle || parsed.title?.trim() || `Muy Muy Lejano sin Etiquetas · ${cleanGroup}`,
-        introNarration: parsed.introNarration?.trim() || safeLines[0].text,
-        fullScriptText,
-        sfxCues: Array.isArray(parsed.sfxCues) ? parsed.sfxCues.slice(0, 4) : [],
-        musicSuggestion:
-          parsed.musicSuggestion?.trim() ||
-          'Música acústica alegre y envolvente a bajo volumen para no tapar la voz',
-        montageNotes:
-          parsed.montageNotes?.trim() ||
-          'Inicia con 2 s de sintonía, baja la música de fondo durante las voces, intercala efectos breves entre frases y cierra en 25–30 segundos.',
-        criticalMessage:
-          parsed.criticalMessage?.trim() || 'Cuestionemos las etiquetas antes de juzgar.',
-        slogan: parsed.slogan?.trim() || 'Visita Muy Muy Lejano sin prejuicios.',
-        reflectionCall:
-          parsed.reflectionCall?.trim() || '¿Y tú, qué etiqueta vas a cuestionar hoy?',
-        durationHint: '25 a 30 segundos',
-        wordCount,
-        lines: safeLines,
-        source: 'gemini',
-      });
-    } catch {
-      res.json(buildFallbackRadio());
-    }
+    res.json({
+      ok: true,
+      groupId: cleanGroup,
+      campaignName: result.data.campaignName,
+      communicativeGoal: result.data.communicativeGoal,
+      stereotype: stereoKey,
+      characters: selectedChars,
+      studentIdeas: cleanIdeas,
+      narrativeStyle: styleLabel,
+      title: result.data.title,
+      introNarration: result.data.introNarration,
+      fullScriptText,
+      sfxCues: result.data.sfxCues,
+      musicSuggestion: result.data.musicSuggestion,
+      montageNotes: result.data.montageNotes,
+      criticalMessage: result.data.criticalMessage,
+      slogan: result.data.slogan,
+      reflectionCall: result.data.reflectionCall,
+      durationHint: '25 a 30 segundos',
+      wordCount,
+      lines: safeLines,
+      source: 'gemini',
+    });
   });
 
   app.post('/api/transmedia/poster', async (req: Request, res: Response) => {
@@ -1523,6 +1695,7 @@ REGLAS OBLIGATORIAS DE EXTENSIÓN:
       studentIdeas,
       customTitle,
       colorScheme,
+      respectStudentPalette,
       graphicStyle,
       layoutStyle,
       characterPlacement,
@@ -1544,6 +1717,7 @@ REGLAS OBLIGATORIAS DE EXTENSIÓN:
         ink?: string;
         badgeBg?: string;
       };
+      respectStudentPalette?: boolean;
       graphicStyle?: string;
       layoutStyle?: string;
       characterPlacement?: string;
@@ -1554,7 +1728,11 @@ REGLAS OBLIGATORIAS DE EXTENSIÓN:
     };
 
     if (typeof groupId !== 'string' || !groupId.trim()) {
-      res.status(400).json({ error: 'Debes indicar tu identificador de grupo (ej. Grupo1).' });
+      res.status(400).json({
+        ok: false,
+        code: 'VALIDATION_ERROR',
+        error: 'Debes indicar tu identificador de grupo (ej. Grupo1).',
+      });
       return;
     }
 
@@ -1569,15 +1747,14 @@ REGLAS OBLIGATORIAS DE EXTENSIÓN:
       typeof stereotype === 'string' && stereotype in allowedStereotypes
         ? stereotype
         : 'belleza';
-    const selectedChars = Array.isArray(characters)
-      ? characters.filter((c) => typeof c === 'string' && c in ARCHETYPE_DEFAULTS).slice(0, 5)
+    const selectedChars: CharacterId[] = Array.isArray(characters)
+      ? characters.filter((c): c is CharacterId => typeof c === 'string' && c in CHARACTER_REGISTRY).slice(0, 4)
       : ['fiona', 'shrek'];
     if (selectedChars.length === 0) selectedChars.push('fiona', 'shrek');
 
-    const cleanIdeas = (studentIdeas ?? '').trim().slice(0, 800);
+    const cleanIdeas = (studentIdeas ?? '').trim().slice(0, 900);
     const cleanTitle = (customTitle ?? '').trim().slice(0, 100);
     const validMotifs = new Set(['mirror', 'crown', 'swamp', 'lantern', 'scroll']);
-    const chosenMotif = validMotifs.has(motif ?? '') ? motif! : 'mirror';
     const safeHex = (val: unknown, fallback: string) =>
       typeof val === 'string' && /^#[0-9a-fA-F]{6}$/.test(val.trim()) ? val.trim() : fallback;
 
@@ -1589,130 +1766,253 @@ REGLAS OBLIGATORIAS DE EXTENSIÓN:
       badgeBg: safeHex(colorScheme?.badgeBg, '#7a4f1b'),
     };
 
-    const buildFallbackPoster = () => ({
+    const charContext = selectedChars
+      .map(
+        (cid) =>
+          `- ${CHARACTER_REGISTRY[cid].displayName} (${CHARACTER_REGISTRY[cid].role}): ${CHARACTER_REGISTRY[cid].description}`,
+      )
+      .join('\n');
+
+    const result = await callGeminiStructuredJson<{
+      campaignName: string;
+      headline: string;
+      slogan: string;
+      bodyMessage: string;
+      secondaryMessages: string[];
+      characterQuote: string;
+      reflectionMessage: string;
+      visualComposition: string;
+      designNotes: string;
+      creativeAnalysis: {
+        communicativeIntent: string;
+        questionedPrejudice: string;
+        targetAudience: string;
+        intendedEmotion: string;
+      };
+      motif: string;
+      palette: {
+        bgTop: string;
+        bgBottom: string;
+        accent: string;
+        ink: string;
+        badgeBg: string;
+      };
+    }>({
+      contents: `Actúa como director creativo y redactor publicitario senior diseñando una PIEZA PUBLICITARIA PROFESIONAL TIPO BANNER para promocionar el Reino de Muy Muy Lejano (chimichangas del Ogro Cocinillas, clases de los jueves de Shrek, visitas al Castillo de Duloc) cuestionando el estereotipo seleccionado.
+
+DATOS DEL GRUPO ESTUDIANTIL:
+- Grupo: ${cleanGroup}
+- Estereotipo cuestionado: "${allowedStereotypes[stereoKey]}"
+- Título propuesto por el grupo: ${cleanTitle || '(crea un titular publicitario breve y memorable de 4 a 8 palabras)'}
+- Idea y postura original del grupo (CONSERVA su postura, propósito e intención, elevándolos a lenguaje publicitario de alto impacto): ${
+        cleanIdeas || 'Promocionar Muy Muy Lejano desafiando prejuicios con respeto, empatía y diversidad.'
+      }
+- Estilo gráfico elegido: ${graphicStyle || 'ilustracion_cuento'}
+- Distribución elegida: ${layoutStyle || 'hero_top'}
+- Paleta base elegida por el grupo: bgTop=${preferredPalette.bgTop}, bgBottom=${preferredPalette.bgBottom}, accent=${preferredPalette.accent}, ink=${preferredPalette.ink}, badgeBg=${preferredPalette.badgeBg}
+
+PERSONAJES SELECCIONADOS (NO sustituyas ni inventes otros personajes; la cita debe pertenecer a uno de ellos):
+${charContext}
+
+CONTEXTO NARRATIVO DE LA ESTACIÓN: ${(stationSummary ?? '').slice(0, 350)}
+
+REQUISITOS DE DIRECCIÓN CREATIVA:
+1. Analiza primero la intención comunicativa, el prejuicio cuestionado, el público objetivo y la emoción deseada ("creativeAnalysis").
+2. Redacta un titular corto y potente ("headline", máx. 8 palabras), un eslogan memorable ("slogan", máx. 12 palabras), un mensaje principal persuasivo ("bodyMessage", máx. 26 palabras), exactamente 2 mensajes secundarios de apoyo breves ("secondaryMessages", cada uno máx. 7 palabras), una frase breve atribuida a uno de los personajes seleccionados ("characterQuote") y un mensaje final de reflexión / llamado a la acción ("reflectionMessage", máx. 16 palabras).
+3. Describe la composición visual ("visualComposition") y las indicaciones de diseño/contraste ("designNotes").
+4. Devuelve una paleta hexadecimal de 5 colores de alto contraste legible ("palette").`,
+      systemInstruction:
+        'Eres director de arte y redactor publicitario pedagógico en español latinoamericano. Transforma la idea inicial de los estudiantes en una campaña profesional coherente sin reemplazar su intención ni discriminar a los personajes. Devuelve exclusivamente JSON válido.',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          campaignName: { type: Type.STRING },
+          headline: { type: Type.STRING },
+          slogan: { type: Type.STRING },
+          bodyMessage: { type: Type.STRING },
+          secondaryMessages: { type: Type.ARRAY, items: { type: Type.STRING } },
+          characterQuote: { type: Type.STRING },
+          reflectionMessage: { type: Type.STRING },
+          visualComposition: { type: Type.STRING },
+          designNotes: { type: Type.STRING },
+          creativeAnalysis: {
+            type: Type.OBJECT,
+            properties: {
+              communicativeIntent: { type: Type.STRING },
+              questionedPrejudice: { type: Type.STRING },
+              targetAudience: { type: Type.STRING },
+              intendedEmotion: { type: Type.STRING },
+            },
+            required: [
+              'communicativeIntent',
+              'questionedPrejudice',
+              'targetAudience',
+              'intendedEmotion',
+            ],
+          },
+          motif: {
+            type: Type.STRING,
+            description: 'Uno de: mirror, crown, swamp, lantern, scroll',
+          },
+          palette: {
+            type: Type.OBJECT,
+            properties: {
+              bgTop: { type: Type.STRING },
+              bgBottom: { type: Type.STRING },
+              accent: { type: Type.STRING },
+              ink: { type: Type.STRING },
+              badgeBg: { type: Type.STRING },
+            },
+            required: ['bgTop', 'bgBottom', 'accent', 'ink', 'badgeBg'],
+          },
+        },
+        required: [
+          'campaignName',
+          'headline',
+          'slogan',
+          'bodyMessage',
+          'secondaryMessages',
+          'characterQuote',
+          'reflectionMessage',
+          'visualComposition',
+          'designNotes',
+          'creativeAnalysis',
+          'motif',
+          'palette',
+        ],
+      },
+      validate: (raw) => {
+        if (!raw || typeof raw !== 'object') return null;
+        const p = raw as Record<string, unknown>;
+        const reqStr = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : '');
+        const campaignName = reqStr(p.campaignName);
+        const headline = cleanTitle || reqStr(p.headline);
+        const slogan = reqStr(p.slogan);
+        const bodyMessage = reqStr(p.bodyMessage);
+        const characterQuote = reqStr(p.characterQuote);
+        const reflectionMessage = reqStr(p.reflectionMessage);
+        const visualComposition = reqStr(p.visualComposition);
+        const designNotes = reqStr(p.designNotes);
+        if (
+          !campaignName ||
+          !headline ||
+          !slogan ||
+          !bodyMessage ||
+          !characterQuote ||
+          !reflectionMessage ||
+          !visualComposition ||
+          !designNotes
+        ) {
+          return null;
+        }
+        const ca = p.creativeAnalysis && typeof p.creativeAnalysis === 'object'
+          ? (p.creativeAnalysis as Record<string, unknown>)
+          : null;
+        const creativeAnalysis = {
+          communicativeIntent: reqStr(ca?.communicativeIntent),
+          questionedPrejudice: reqStr(ca?.questionedPrejudice),
+          targetAudience: reqStr(ca?.targetAudience),
+          intendedEmotion: reqStr(ca?.intendedEmotion),
+        };
+        if (
+          !creativeAnalysis.communicativeIntent ||
+          !creativeAnalysis.questionedPrejudice ||
+          !creativeAnalysis.targetAudience ||
+          !creativeAnalysis.intendedEmotion
+        ) {
+          return null;
+        }
+        const secondaryMessages = Array.isArray(p.secondaryMessages)
+          ? p.secondaryMessages.map((s) => reqStr(s)).filter(Boolean).slice(0, 3)
+          : [];
+        const rawPal = p.palette && typeof p.palette === 'object'
+          ? (p.palette as Record<string, unknown>)
+          : {};
+        return {
+          campaignName,
+          headline,
+          slogan,
+          bodyMessage,
+          secondaryMessages,
+          characterQuote,
+          reflectionMessage,
+          visualComposition,
+          designNotes,
+          creativeAnalysis,
+          motif: validMotifs.has(reqStr(p.motif)) ? reqStr(p.motif) : 'mirror',
+          palette: {
+            bgTop: safeHex(rawPal.bgTop, preferredPalette.bgTop),
+            bgBottom: safeHex(rawPal.bgBottom, preferredPalette.bgBottom),
+            accent: safeHex(rawPal.accent, preferredPalette.accent),
+            ink: safeHex(rawPal.ink, preferredPalette.ink),
+            badgeBg: safeHex(rawPal.badgeBg, preferredPalette.badgeBg),
+          },
+        };
+      },
+    });
+
+    if (!result.ok) {
+      res.status(result.status).json({
+        ok: false,
+        code: result.code,
+        error: result.error,
+      });
+      return;
+    }
+
+    const finalPalette =
+      respectStudentPalette === false ? result.data.palette : preferredPalette;
+
+    res.json({
+      ok: true,
       groupId: cleanGroup,
-      campaignName: `Campaña ${cleanGroup} · Reino sin Etiquetas`,
+      campaignName: result.data.campaignName,
       stereotype: stereoKey,
       characters: selectedChars,
       studentIdeas: cleanIdeas,
-      headline: cleanTitle || '¡VEN A MUY MUY LEJANO SIN ETIQUETAS!',
-      slogan: 'Descubre un reino donde cada historia vale más allá de los prejuicios.',
-      bodyMessage:
-        cleanIdeas.slice(0, 140) ||
-        `En Muy Muy Lejano, ${cleanGroup} desafía los ${allowedStereotypes[stereoKey].toLowerCase()} e invita a disfrutar del reino con respeto.`,
-      characterQuote: '«La verdadera magia empieza cuando miras sin prejuicios.»',
-      motif: chosenMotif,
+      headline: result.data.headline,
+      slogan: result.data.slogan,
+      bodyMessage: result.data.bodyMessage,
+      secondaryMessages: result.data.secondaryMessages,
+      characterQuote: result.data.characterQuote,
+      reflectionMessage: result.data.reflectionMessage,
+      visualComposition: result.data.visualComposition,
+      designNotes: result.data.designNotes,
+      creativeAnalysis: result.data.creativeAnalysis,
+      motif: validMotifs.has(motif ?? '') ? motif : result.data.motif,
       graphicStyle: graphicStyle || 'ilustracion_cuento',
       layoutStyle: layoutStyle || 'hero_top',
       characterPlacement: characterPlacement || 'center',
       typography: typography || 'classic_serif',
       backgroundImageUrl: typeof backgroundImageUrl === 'string' ? backgroundImageUrl : '',
       aspectMode: aspectMode === 'cartel' ? 'cartel' : 'banner',
-      palette: preferredPalette,
-      source: 'deterministic_template',
+      palette: finalPalette,
+      source: 'gemini',
     });
+  });
 
-    const ai = getGeminiClient();
-    if (!ai) {
-      res.json(buildFallbackPoster());
+  // Always return valid JSON for unmatched /api/* routes (never Express HTML 404)
+  app.use('/api', (_req: Request, res: Response) => {
+    res.status(404).json({
+      ok: false,
+      code: 'API_ROUTE_NOT_FOUND',
+      error: 'La ruta de servicio solicitada no existe.',
+    });
+  });
+
+  // Global JSON error middleware for /api/* routes
+  app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
+    if (req.path.startsWith('/api')) {
+      console.error('[API Error]', err);
+      res.status(500).json({
+        ok: false,
+        code: 'INTERNAL_API_ERROR',
+        error:
+          'No fue posible procesar tu solicitud en este momento. Tus elecciones y tu texto siguen disponibles.',
+      });
       return;
     }
-
-    try {
-      const response = await ai.models.generateContent({
-        model: TEXT_MODEL,
-        contents: `Diseña los textos y el concepto editorial de una PIEZA PUBLICITARIA TIPO BANNER para el grupo "${cleanGroup}" que promociona el Reino de Muy Muy Lejano (chimichangas del Ogro Cocinillas, clases de Shrek o Castillo de Duloc) y cuestiona estereotipos.
-Personajes seleccionados: ${selectedChars.join(', ')}
-Estereotipo cuestionado: "${allowedStereotypes[stereoKey]}"
-Estilo gráfico: ${graphicStyle || 'ilustracion_cuento'}
-Título deseado por el grupo: ${cleanTitle || '(genera uno publicitario potente de máximo 8 palabras)'}
-Ideas propias del grupo (intégrelas directamente en el mensaje central y el eslogan): ${cleanIdeas || 'Promocionar Muy Muy Lejano desafiando prejuicios con respeto y diversidad.'}
-Contexto de la estación: ${(stationSummary ?? '').slice(0, 350)}
-Devuelve titular breve de impacto (máximo 8 palabras), eslogan anti-prejuicios (máximo 12 palabras), mensaje principal promocional (máximo 24 palabras), frase breve de un personaje elegido y paleta de colores contrastada.`,
-        config: {
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          systemInstruction:
-            'Eres director de arte y redactor publicitario pedagógico de campañas en el universo de Shrek en español latinoamericano. Devuelve JSON válido.',
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              headline: { type: Type.STRING },
-              slogan: { type: Type.STRING },
-              bodyMessage: { type: Type.STRING },
-              characterQuote: { type: Type.STRING },
-              motif: {
-                type: Type.STRING,
-                description: 'Uno de: mirror, crown, swamp, lantern, scroll',
-              },
-              palette: {
-                type: Type.OBJECT,
-                properties: {
-                  bgTop: { type: Type.STRING },
-                  bgBottom: { type: Type.STRING },
-                  accent: { type: Type.STRING },
-                  ink: { type: Type.STRING },
-                  badgeBg: { type: Type.STRING },
-                },
-                required: ['bgTop', 'bgBottom', 'accent', 'ink', 'badgeBg'],
-              },
-            },
-            required: ['headline', 'slogan', 'bodyMessage', 'characterQuote', 'motif', 'palette'],
-          },
-        },
-      });
-
-      const parsed = JSON.parse((response.text ?? '{}').trim()) as {
-        headline?: string;
-        slogan?: string;
-        bodyMessage?: string;
-        characterQuote?: string;
-        motif?: string;
-        palette?: {
-          bgTop?: string;
-          bgBottom?: string;
-          accent?: string;
-          ink?: string;
-          badgeBg?: string;
-        };
-      };
-
-      res.json({
-        groupId: cleanGroup,
-        campaignName: `Campaña ${cleanGroup} · Reino sin Etiquetas`,
-        stereotype: stereoKey,
-        characters: selectedChars,
-        studentIdeas: cleanIdeas,
-        headline: cleanTitle || parsed.headline?.trim() || '¡VEN A MUY MUY LEJANO SIN ETIQUETAS!',
-        slogan:
-          parsed.slogan?.trim() || 'Descubre un reino donde ninguna etiqueta define tu valor.',
-        bodyMessage:
-          parsed.bodyMessage?.trim() ||
-          'En Muy Muy Lejano celebramos la diversidad más allá de las apariencias, el origen, el género o la clase social.',
-        characterQuote:
-          parsed.characterQuote?.trim() ||
-          '«Somos mucho más que la primera impresión.»',
-        motif: validMotifs.has(motif ?? '') ? motif : validMotifs.has(parsed.motif ?? '') ? parsed.motif : 'mirror',
-        graphicStyle: graphicStyle || 'ilustracion_cuento',
-        layoutStyle: layoutStyle || 'hero_top',
-        characterPlacement: characterPlacement || 'center',
-        typography: typography || 'classic_serif',
-        backgroundImageUrl: typeof backgroundImageUrl === 'string' ? backgroundImageUrl : '',
-        aspectMode: aspectMode === 'cartel' ? 'cartel' : 'banner',
-        palette: colorScheme
-          ? preferredPalette
-          : {
-              bgTop: safeHex(parsed.palette?.bgTop, '#1f422b'),
-              bgBottom: safeHex(parsed.palette?.bgBottom, '#122217'),
-              accent: safeHex(parsed.palette?.accent, '#e8b944'),
-              ink: safeHex(parsed.palette?.ink, '#faf3e1'),
-              badgeBg: safeHex(parsed.palette?.badgeBg, '#7a4f1b'),
-            },
-        source: 'gemini',
-      });
-    } catch {
-      res.json(buildFallbackPoster());
-    }
+    next(err);
   });
 
   if (process.env.NODE_ENV !== 'production') {
